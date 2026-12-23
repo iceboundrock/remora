@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -31,6 +31,7 @@ class QUIC(ProtocolBase):
         "af_reordering_threshold": ("quic.af.reordering_threshold", "FT_UINT64", 0),
         "af_request_max_ack_delay": ("quic.af.request_max_ack_delay", "FT_UINT64", 0),
         "af_sequence_number": ("quic.af.sequence_number", "FT_UINT64", 0),
+        "bad_length": ("quic.bad_length", "FT_NONE", 0),
         "bad_retry": ("quic.bad_retry", "FT_NONE", 0),
         "cc_error_code": ("quic.cc.error_code", "FT_UINT64", 0),
         "cc_error_code_app": ("quic.cc.error_code.app", "FT_UINT64", 0),

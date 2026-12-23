@@ -4,7 +4,7 @@ Everything under `src/remora/proto/` except `_meta.py` and `__init__.py` — and
 
 ```text
 # remora-fingerprint: v1
-# tshark: 4.6.9
+# tshark: 4.6.10
 # dump-sha256: <sha256 of the canonicalized `tshark -G fields` dump>
 # env: plugins=sha256:<12 hex of the `tshark -G plugins` name/version/type columns>
 # generator: remora <version>

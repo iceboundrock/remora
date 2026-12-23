@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -43,6 +43,8 @@ class ICMP(ProtocolBase):
         "ext_echo_rsp_state": ("icmp.ext.echo.rsp.state", "FT_UINT8", 0),
         "ext_echo_seq": ("icmp.ext.echo.seq", "FT_UINT8", 0),
         "ext_length": ("icmp.ext.length", "FT_UINT16", 0),
+        "ext_obj_len_invalid": ("icmp.ext.obj.len.invalid", "FT_NONE", 0),
+        "ext_obj_len_truncated": ("icmp.ext.obj.len.truncated", "FT_NONE", 0),
         "ext_res": ("icmp.ext.res", "FT_UINT16", 0),
         "ext_version": ("icmp.ext.version", "FT_UINT8", 0),
         "ident": ("icmp.ident", "FT_UINT16", 0),
@@ -98,6 +100,7 @@ class ICMP(ProtocolBase):
         "mpls_s": ("icmp.mpls.s", "FT_BOOLEAN", 0),
         "mpls_ttl": ("icmp.mpls.ttl", "FT_UINT8", 0),
         "mtu": ("icmp.mtu", "FT_UINT16", 0),
+        "nested_error": ("icmp.nested_error", "FT_NONE", 0),
         "no_resp": ("icmp.no_resp", "FT_NONE", 0),
         "num_addrs": ("icmp.num_addrs", "FT_UINT8", 0),
         "originate_timestamp": ("icmp.originate_timestamp", "FT_UINT32", 0),

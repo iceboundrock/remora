@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -47,6 +47,7 @@ class FTP(ProtocolBase):
         "passive_ip": ("ftp.passive.ip", "FT_IPv4", 0),
         "passive_nat": ("ftp.passive.nat", "FT_BOOLEAN", 0),
         "passive_port": ("ftp.passive.port", "FT_UINT16", 0),
+        "path_too_long": ("ftp.path_too_long", "FT_NONE", 0),
         "request": ("ftp.request", "FT_BOOLEAN", 0),
         "request_arg": ("ftp.request.arg", "FT_STRING", 0),
         "request_command": ("ftp.request.command", "FT_STRING", 0),

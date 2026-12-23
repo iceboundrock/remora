@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -36,6 +36,8 @@ class ICMP(ProtocolBase):
     ext_echo_rsp_state: Field[int]
     ext_echo_seq: Field[int]
     ext_length: Field[int]
+    ext_obj_len_invalid: Field[str]
+    ext_obj_len_truncated: Field[str]
     ext_res: Field[int]
     ext_version: Field[int]
     ident: Field[int]
@@ -91,6 +93,7 @@ class ICMP(ProtocolBase):
     mpls_s: Field[bool]
     mpls_ttl: Field[int]
     mtu: Field[int]
+    nested_error: Field[str]
     no_resp: Field[str]
     num_addrs: Field[int]
     originate_timestamp: Field[int]

@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -103,6 +103,7 @@ class HTTP(ProtocolBase):
         "time": ("http.time", "FT_RELATIVE_TIME", 0),
         "tls_port": ("http.tls_port", "FT_NONE", 0),
         "transfer_encoding": ("http.transfer_encoding", "FT_STRING", 0),
+        "tunnel_too_deep": ("http.tunnel_too_deep", "FT_NONE", 0),
         "unknown_header": ("http.unknown_header", "FT_STRING", 0),
         "upgrade": ("http.upgrade", "FT_STRING", 0),
         "user_agent": ("http.user_agent", "FT_STRING", 0),
