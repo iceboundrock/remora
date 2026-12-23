@@ -361,10 +361,10 @@ class TestNaNIsARecognizedDfilterLiteral:
     ``tests/test_dfilter.py::TestNaNLiterals``, not here — this file measures
     the binary, that one measures the compiler.
 
-    Everything asserted below is measured on **both** tshark versions this
-    project is tested against — CI's apt build (4.2.2) and a current release
-    (4.6.8) — and only on a **float** ftype, which is the only kind of field a
-    float literal can reach (``test_float_literals_only_reach_float_ftypes``).
+    Everything asserted below was measured on **both** 4.2.2 (since dropped
+    from the supported range) and 4.6.8, and only on a **float** ftype, which
+    is the only kind of field a float literal can reach
+    (``test_float_literals_only_reach_float_ftypes``).
 
     Two observations are deliberately recorded here rather than asserted,
     because they are version-specific trivia and not a remora contract:

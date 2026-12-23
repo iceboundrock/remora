@@ -12,7 +12,7 @@ with, not against another reading of the same capture, and the ek and
 ``-T fields`` paths are asserted equal to each other — the parity
 ``test_control_chars.py`` asserts for control characters, applied to times.
 Nothing is version-gated: the forms differ by version, the values must not,
-so CI's stock 4.2.2 and a current build run the same assertions.
+so every supported build runs the same assertions.
 """
 
 from __future__ import annotations

@@ -12,8 +12,8 @@ there is an address, a port or an epoch timestamp — deliberately, because
 tshark's ``-T fields`` value escaping changed in 4.4 and ``Capture`` probes the
 binary to decide whether to invert it (see ``reader/fields_reader``). None of
 those value shapes contains an escapable byte, so the assertions read the same
-on CI's stock 4.2.2 as on a current build. Anything escaping-sensitive belongs
-in ``tests/integration/test_control_chars.py``, which is version-aware.
+whichever way that goes. Anything escaping-sensitive belongs in
+``tests/integration/test_control_chars.py``, which is version-aware.
 """
 
 from __future__ import annotations
