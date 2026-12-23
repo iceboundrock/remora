@@ -259,7 +259,9 @@ reject known versions below 4.6.0 before dissection (#156). Debian 4.4.19
 rejects infinite float literals, so it cannot run the same pushed filters.
 Infinity stays pushable and NaN still falls back to Python in Capture.
 If the best-effort Capture probe fails, fields mode conservatively leaves
-escapes intact. An explicit `tshark_version` skips probing.
+escapes intact. An explicit `tshark_version` skips probing, and one that is not
+a version (`"unknown"`, `"v4.6.0"`) is a `ValueError` rather than being treated
+as a failed probe.
 
 That table is also why the reader's framing bytes are what they are — and
 unlike unescaping, **framing is fixed on every version**, because both choices

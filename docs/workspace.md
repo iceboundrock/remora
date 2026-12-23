@@ -9,8 +9,9 @@ that must be kept honest about which capture, which filter and which tshark
 produced it.
 
 Materialization requires TShark 4.6.0 or newer. An explicit `tshark_version`
-skips detection but is subject to the same minimum. Reading cached rows
-without materializing does not require a TShark installation.
+skips detection but is subject to the same minimum, and a string that is not a
+version is a `ValueError`. Reading cached rows without materializing does not
+require a TShark installation.
 
 This document is about that honesty: what the file holds and what it does not,
 what invalidates it, how it locks, how a table leaves it, and where the cache

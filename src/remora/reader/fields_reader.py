@@ -139,6 +139,7 @@ from types import MappingProxyType
 from typing import Any, Final, TypeVar, cast
 
 from remora.fields import FieldNotProjectedError, FieldRef
+from remora.reader.process import parse_major_minor
 
 __all__ = [
     "ESCAPED_CHARS",
@@ -193,29 +194,22 @@ UNESCAPE_MIN_VERSION: Final = (4, 4)
 def escaping_is_reversible(tshark_version: str | None) -> bool:
     """Whether *tshark_version* escapes ``-T fields`` values invertibly.
 
-    *tshark_version* is an ``X.Y.Z`` string as
-    :func:`remora.codegen.fingerprint.parse_tshark_version` returns it (a
-    bare ``X`` or ``X.Y`` is accepted too). ``True`` only from
-    :data:`UNESCAPE_MIN_VERSION` upward.
+    *tshark_version* is read by :func:`~remora.reader.process.parse_major_minor`,
+    as :func:`~remora.reader.process.require_supported_tshark` reads it.
+    ``True`` only from :data:`UNESCAPE_MIN_VERSION` upward, so every version
+    string that gate accepts is ``True`` here.
 
-    Anything unrecognizable — ``None``, empty, or not starting with numeric
-    components — is ``False``. That default is deliberate and is the whole
-    safety property: a caller that cannot establish the version gets the
-    pre-#74 behavior (escaped text, a known divergence) rather than a lossy
-    round trip that would corrupt every literal backslash.
+    ``None`` and anything that parser refuses are ``False``. That default is
+    deliberate and is the whole safety property: a caller that cannot establish
+    the version gets the pre-#74 behavior (escaped text, a known divergence)
+    rather than a lossy round trip that would corrupt every literal backslash.
     """
-    if not tshark_version:
+    if tshark_version is None:
         return False
-    parts = tshark_version.split(".")
     try:
-        numbers = tuple(int(part) for part in parts[:2])
+        return parse_major_minor(tshark_version) >= UNESCAPE_MIN_VERSION
     except ValueError:
         return False
-    # A bare "4" is 4.0 — below the boundary either way, but spelled out so
-    # the comparison never comes down to tuple-length ordering.
-    if len(numbers) == 1:
-        numbers = (numbers[0], 0)
-    return numbers >= UNESCAPE_MIN_VERSION
 
 
 P = TypeVar("P")

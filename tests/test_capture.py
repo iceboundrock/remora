@@ -106,6 +106,47 @@ def test_old_tshark_rejected_before_dissection(
     assert not fake_tshark.created
 
 
+@pytest.mark.parametrize("project", [False, True])
+def test_unreadable_explicit_version_rejected_before_dissection(
+    fake_tshark: FakeTshark, project: bool
+) -> None:
+    cap = Capture("x.pcap", tshark_version="unknown")
+    if project:
+        cap = cap.select(IP.src)
+    with pytest.raises(ValueError, match="unrecognizable tshark version 'unknown'"):
+        list(cap)
+    assert not fake_tshark.created
+
+
+def test_version_is_probed_once_across_iterations(
+    fake_tshark: FakeTshark, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probed: list[str] = []
+
+    def probe(tshark: str) -> str:
+        probed.append(tshark)
+        return FIELDS_VERSION
+
+    monkeypatch.setattr(capture_module, "probe_tshark_version", probe)
+    cap = Capture("x.pcap", tshark="/opt/tshark")
+    list(cap)
+    list(cap)
+    assert probed == ["/opt/tshark"]
+    assert len(fake_tshark.created) == 2
+
+
+def test_failed_probe_still_runs_and_leaves_escapes_intact(
+    fake_tshark: FakeTshark, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A probe that cannot answer is not a refusal: the run goes ahead, so a
+    # broken binary reports its own error, and fields mode does not unescape.
+    monkeypatch.setattr(capture_module, "probe_tshark_version", lambda _: None)
+    assert list(Capture("x.pcap"))
+    fake_tshark.lines = [r"a\tb"]
+    (packet,) = Capture("x.pcap").select(IP.src)
+    assert packet.get_raw("ip.src") == (r"a\tb",)
+
+
 class TestFilterBuilder:
     def test_filter_returns_new_capture(self) -> None:
         cap = Capture("x.pcap")

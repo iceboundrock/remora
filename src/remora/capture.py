@@ -151,10 +151,11 @@ class Capture:
         self._tshark = _resolve_tshark(tshark)
         self._terms: tuple[CaptureFilter, ...] = ()
         self._select: tuple[FieldRef[Any], ...] = ()
-        # Only consulted in fields mode, to decide whether tshark's value
+        # Checked against the supported minimum on every iteration, in both
+        # modes; fields mode also reads it to decide whether tshark's value
         # escaping can be inverted (see fields_reader's module docstring).
         # Passing it explicitly skips the probe; leaving it None probes once,
-        # lazily, and only if a fields-mode plan actually runs.
+        # lazily, on first iteration.
         self._tshark_version = tshark_version
         self._version_known = tshark_version is not None
 
