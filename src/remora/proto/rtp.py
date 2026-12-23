@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -52,6 +52,7 @@ class RTP(ProtocolBase):
         "payload": ("rtp.payload", "FT_BYTES", 0),
         "reassembled_length": ("rtp.reassembled.length", "FT_UINT32", 0),
         "reassembled_in": ("rtp.reassembled_in", "FT_FRAMENUM", 0),
+        "rfc2198_nested": ("rtp.rfc2198_nested", "FT_NONE", 0),
         "rfc4571_len": ("rtp.rfc4571.len", "FT_UINT16", 0),
         "seq": ("rtp.seq", "FT_UINT16", 0),
         "setup": ("rtp.setup", "FT_STRING", 0),

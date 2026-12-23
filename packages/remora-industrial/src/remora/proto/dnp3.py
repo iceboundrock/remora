@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -215,13 +215,16 @@ class DNP3(ProtocolBase):
         "ctl_trip": ("dnp3.ctl.trip", "FT_UINT8", 0),
         "data_chunk_CRC_incorrect": ("dnp3.data_chunk.CRC.incorrect", "FT_NONE", 0),
         "dst": ("dnp3.dst", "FT_UINT16", 0),
+        "file_obj_size_invalid": ("dnp3.file_obj_size_invalid", "FT_NONE", 0),
         "hdr_CRC": ("dnp3.hdr.CRC", "FT_UINT16", 0),
         "hdr_CRC_incorrect": ("dnp3.hdr.CRC.incorrect", "FT_NONE", 0),
         "iin_abnormal": ("dnp3.iin_abnormal", "FT_NONE", 0),
         "invalid_length": ("dnp3.invalid_length", "FT_NONE", 0),
         "len": ("dnp3.len", "FT_UINT8", 0),
+        "no_progress": ("dnp3.no_progress", "FT_NONE", 0),
         "num_items_invalid": ("dnp3.num_items_invalid", "FT_NONE", 0),
         "num_items_neg": ("dnp3.num_items_neg", "FT_NONE", 0),
+        "oct_zero_len": ("dnp3.oct_zero_len", "FT_NONE", 0),
         "src": ("dnp3.src", "FT_UINT16", 0),
         "start": ("dnp3.start", "FT_UINT16", 0),
         "tr_ctl": ("dnp3.tr.ctl", "FT_UINT8", 0),

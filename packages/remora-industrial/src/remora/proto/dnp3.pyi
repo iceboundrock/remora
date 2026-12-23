@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -207,13 +207,16 @@ class DNP3(ProtocolBase):
     ctl_trip: Field[int]
     data_chunk_CRC_incorrect: Field[str]
     dst: Field[int]
+    file_obj_size_invalid: Field[str]
     hdr_CRC: Field[int]
     hdr_CRC_incorrect: Field[str]
     iin_abnormal: Field[str]
     invalid_length: Field[str]
     len: Field[int]
+    no_progress: Field[str]
     num_items_invalid: Field[str]
     num_items_neg: Field[str]
+    oct_zero_len: Field[str]
     src: Field[int]
     start: Field[int]
     tr_ctl: Field[int]

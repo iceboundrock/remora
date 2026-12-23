@@ -1,6 +1,6 @@
 # remora-fingerprint: v1
-# tshark: 4.6.9
-# dump-sha256: cc1997a091bc54fed0977474101bcff6e86a8f39122e1e6da416c24516dab324
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
 # env: plugins=sha256:8654174b828b
 # generator: remora 0.1.0
 
@@ -249,6 +249,7 @@ class SIP(ProtocolBase):
         "icid_value": ("sip.icid_value", "FT_STRING", 0),
         "msg_body": ("sip.msg_body", "FT_BYTES", 0),
         "msg_hdr": ("sip.msg_hdr", "FT_STRING", 0),
+        "nesting_too_deep": ("sip.nesting_too_deep", "FT_NONE", 0),
         "pai_addr": ("sip.pai.addr", "FT_STRING", 0),
         "pai_display_info": ("sip.pai.display.info", "FT_STRING", 0),
         "pai_host": ("sip.pai.host", "FT_STRING", 0),
