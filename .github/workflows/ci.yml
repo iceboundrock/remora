@@ -6,7 +6,14 @@ on:
   pull_request:
 
 jobs:
-  # Noble's stock tshark is too old. Use the stable PPA on this image.
+  # Noble's stock tshark (4.2.2) is below the supported minimum, so every Linux
+  # job that needs tshark installs it from `ppa:wireshark-dev/stable`. Those jobs
+  # pin `ubuntu-24.04` instead of using `ubuntu-latest` because the PPA has to
+  # reach the runner: when `ubuntu-latest` rolled to 26.04 (resolute), the PPA
+  # had no tshark binaries for that image's amd64v3 package architecture, and
+  # the stock 4.6.4 it fell back to could not read the checkout's fixtures.
+  # Before moving to a newer image, check both, and that the PPA there ships
+  # the `codegen.toml` pin.
   checks:
     runs-on: ubuntu-24.04
     strategy:
