@@ -254,14 +254,12 @@ So unescaping is **gated on the tshark version**, and only unescaping is:
 | control bytes recovered in `-T fields` | no — text stays escaped | yes |
 | pushdown / fields / ek row sets agree | only where nothing was escaped | always |
 
-Below 4.4 the reader returns tshark's text unchanged, which is exactly the
-pre-#74 behavior: the divergence remains, documented, instead of becoming
-corruption. `escaping_is_reversible()` decides, an unknown or unparseable
-version counts as old, and 4.3.x — a development series between the two
-measured releases — is treated as old for the same reason. `-T ek` is correct
-on every version and needs no gate. Ubuntu 24.04 LTS ships 4.2.2, so this is
-the common case, not a corner: **control-character fidelity in `-T fields`
-requires tshark >= 4.4.**
+These older builds are historical measurements. Capture and materialization
+reject known versions below 4.6.0 before dissection (#156). Debian 4.4.19
+rejects infinite float literals, so it cannot run the same pushed filters.
+Infinity stays pushable and NaN still falls back to Python in Capture.
+If the best-effort Capture probe fails, fields mode conservatively leaves
+escapes intact. An explicit `tshark_version` skips probing.
 
 That table is also why the reader's framing bytes are what they are — and
 unlike unescaping, **framing is fixed on every version**, because both choices

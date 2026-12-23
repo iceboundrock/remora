@@ -37,9 +37,10 @@ without re-dissecting the capture each time.
 ### Prerequisites
 
 - Python 3.10 or later. CI tests Python 3.10–3.14 on Linux and Python 3.12 on Windows.
-- [tshark](https://www.wireshark.org/download.html) installed and on `PATH`.
+- [tshark](https://www.wireshark.org/download.html) **4.6.0 or newer** installed and on `PATH`.
   Alternatively, set `TSHARK` or pass `tshark="/path/to/tshark"` to `Capture`.
-  For example, Debian/Ubuntu users can install the `tshark` package.
+  Check `tshark --version` before using a distribution package. Capture and
+  workspace materialization reject detected older versions before reading packets.
 
 ### Installation
 
@@ -159,9 +160,7 @@ pushed down.
 Inspect `cap.plan().explain()` to see the plan. Invalid literals and unsupported
 operations can raise rather than silently approximate.
 
-**Reader limits:** with tshark older than 4.4, control characters in
-`-T fields` values can remain escaped and affect residual results. On any
-version, a field value containing byte `0x1e` can be split into multiple
+**Reader limits:** a field value containing byte `0x1e` can be split into multiple
 occurrences in fields mode. Use whole-packet `-T ek` when those values matter.
 Workspace materialization also uses `-T fields`; see the
 [reader limitations](docs/semantics.md#what-is-still-divergent) before caching

@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import subprocess
 import threading
 from collections import deque
@@ -48,6 +49,7 @@ __all__ = [
     "TsharkNotFoundError",
     "TsharkProcess",
     "probe_tshark_version",
+    "require_supported_tshark",
 ]
 
 #: The ``TZ`` every spawned tshark runs under (see the module docstring). A
@@ -131,6 +133,16 @@ def probe_tshark_version(tshark: str) -> str | None:
 
 class TsharkError(RuntimeError):
     """tshark exited nonzero; message includes the tail of captured stderr."""
+
+
+def require_supported_tshark(version: str | None) -> None:
+    """Reject known old binaries. Leave failed probes to the normal process errors."""
+    match = re.match(r"^(\d+)\.(\d+)", version or "")
+    if match and (int(match[1]), int(match[2])) < (4, 6):
+        raise TsharkError(
+            f"Remora requires TShark 4.6.0 or newer, found {version}. "
+            "Upgrade TShark or set TSHARK to a supported executable."
+        )
 
 
 class TsharkNotFoundError(TsharkError):

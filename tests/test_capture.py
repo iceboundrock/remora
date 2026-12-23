@@ -19,6 +19,7 @@ from remora.fields import FieldNotProjectedError, FieldRef
 from remora.planner import make_plan
 from remora.proto import IP, TCP
 from remora.reader.fields_reader import OCC_SEP, UNIT_SEP
+from remora.reader.process import TsharkError
 
 # The DF_* golden display-filter strings asserted below live in
 # dfilter_corpus.py (with CAPTURE_DFILTER_GOLDENS, which feeds them to a real
@@ -38,13 +39,9 @@ EK_LINES = [
 ]
 
 
-#: Handed to every ``Capture`` these tests drive into fields mode. Iteration in
-#: that mode resolves the binary's version (the #74 unescaping gate), and the
-#: probe that resolves it spawns a real ``tshark --version`` — the one
-#: subprocess this file must not leave to chance. Any version above the 4.4
-#: gate does; no fixture line below carries an escaped byte, so the flag it
-#: selects cannot change an assertion.
-FIELDS_VERSION = "4.4.5"
+#: An explicit supported version skips the subprocess probe.
+FIELDS_VERSION = "4.6.0"
+
 
 #: Frame-level fields have no generated protocol class, so this is a hand-built
 #: ref — and it is exactly what the residual cases want: dfilter.py refuses to
@@ -90,9 +87,23 @@ class FakeTshark:
 
 @pytest.fixture
 def fake_tshark(monkeypatch: pytest.MonkeyPatch) -> FakeTshark:
+    monkeypatch.setattr(capture_module, "probe_tshark_version", lambda _: FIELDS_VERSION)
     factory = FakeTshark()
     monkeypatch.setattr(capture_module, "TsharkProcess", factory)
     return factory
+
+
+@pytest.mark.parametrize("project", [False, True])
+def test_old_tshark_rejected_before_dissection(
+    fake_tshark: FakeTshark, monkeypatch: pytest.MonkeyPatch, project: bool
+) -> None:
+    monkeypatch.setattr(capture_module, "probe_tshark_version", lambda _: "4.4.19")
+    cap = Capture("old.pcap")
+    if project:
+        cap = cap.select(IP.src)
+    with pytest.raises(TsharkError, match=r"4\.6\.0.*4\.4\.19"):
+        list(cap)
+    assert not fake_tshark.created
 
 
 class TestFilterBuilder:

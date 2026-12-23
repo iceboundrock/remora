@@ -23,8 +23,7 @@ Three parts:
    ``inf``/``-inf`` are accepted and pushed down unchanged.
 
    These assertions are deliberately written to hold on **every** tshark the
-   project is tested against, not just the newest. CI's ``checks`` job installs
-   Ubuntu's stock build (4.2.2), which differs from a current release (4.6.8)
+   project is tested against, not just the newest. Historical builds 4.2.2 and 4.6.8 differ
    on exactly this subject: 4.6.8 rejects an ordered NaN comparison outright
    while 4.2.2 accepts it, and 4.6.8 accepts ``nan``/``inf`` on a *time* field
    where 4.2.2 rejects them as "not a valid time". Anything measured on one

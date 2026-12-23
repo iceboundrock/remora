@@ -383,6 +383,15 @@ class TestDetectTsharkVersion:
 class TestWorkspaceMethod:
     """``Workspace.materialize``: one transaction, one lock, promptly released."""
 
+    def test_old_tshark_rejected(self, tmp_path: Path) -> None:
+        with (
+            Workspace(tmp_path / "ws.duckdb", mode="rw") as ws,
+            pytest.raises(TsharkError, match=r"4\.6\.0.*4\.5\.99"),
+        ):
+            ws.materialize(
+                make_pcap(tmp_path), [IP_SRC], tshark_version="4.5.99", runner=FakeRunner(ROWS)
+            )
+
     def test_workspace_method_end_to_end(self, tmp_path: Path) -> None:
         pcap = make_pcap(tmp_path)
         runner = FakeRunner(ROWS)

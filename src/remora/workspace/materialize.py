@@ -188,7 +188,7 @@ from remora.compile.dfilter import compile_dfilter
 from remora.expr import Expr
 from remora.fields import FieldRef
 from remora.reader.fields_reader import FieldsReader, escaping_is_reversible, fields_argv
-from remora.reader.process import TsharkNotFoundError
+from remora.reader.process import TsharkNotFoundError, require_supported_tshark
 from remora.workspace.cachekey import PcapFingerprint, fingerprint_pcap, make_cache_key
 from remora.workspace.errors import (
     ColumnNameCollisionError,
@@ -617,6 +617,7 @@ def materialize_into(
     """
     if batch_size < 1:
         raise ValueError(f"batch_size must be at least 1, not {batch_size}")
+    require_supported_tshark(tshark_version)
     # Dedup requested refs by name, order-preserving (FieldRef is unhashable by design).
     requested: dict[str, FieldRef[Any]] = {}
     for ref in fields:
