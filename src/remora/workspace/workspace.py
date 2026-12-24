@@ -325,19 +325,45 @@ def _own_stale_stagings(target: Path) -> list[Path]:
     ]
 
 
-def _remove_staging(staging: Path) -> None:
-    """Remove a staging directory this compact owns, with the temp if it is there.
+def _swap_landed(tmp: Path, tmp_key: _FileKey, target: Path) -> bool:
+    """True when the temp with identity ``tmp_key`` is no longer at ``tmp``.
 
-    Only the entries a compact creates are removed, never a tree, so whatever
-    else has appeared in the directory makes the final ``rmdir`` fail rather
-    than be deleted. After the swap the temp has been renamed away and only
-    the marker is left. The marker goes last before the directory, so a
-    removal that fails part way leaves debris a later compact still
-    recognizes.
+    ``target`` having that identity proves the rename landed. It is not the
+    only proof needed: another process's compact may already have replaced
+    ``target`` again, so ``tmp`` itself must also still be the temp. It is
+    not followed, so a symlink to the workspace is not taken for the temp.
+    """
+    if _file_key(target) == tmp_key:
+        return True
+    try:
+        st = os.lstat(tmp)
+    except OSError:
+        return True
+    return (st.st_dev, st.st_ino) != tmp_key
+
+
+def _remove_temp(staging: Path) -> None:
+    """Remove the temp database and its ``.wal`` from ``staging``.
+
+    Only while they are a compact's: from its ``ATTACH`` until the swap lands,
+    or in a proven stale staging directory. The rename ends that ownership,
+    and whatever is at either name afterwards is someone else's file.
     """
     tmp = staging / _STAGING_DB
     _wal(tmp).unlink(missing_ok=True)
     tmp.unlink(missing_ok=True)
+
+
+def _remove_staging(staging: Path) -> None:
+    """Remove a staging directory a compact owns, holding only its marker.
+
+    A temp that is still the compact's goes first, through
+    :func:`_remove_temp`, so a removal that fails part way keeps the marker
+    and leaves debris a later compact still recognizes. Never a tree:
+    whatever else is in the directory makes the final ``rmdir`` fail rather
+    than be deleted, and without the marker no later compact takes the
+    directory for its own debris either.
+    """
     (staging / _STAGING_MARKER).unlink(missing_ok=True)
     staging.rmdir()
 
@@ -1278,7 +1304,9 @@ class Workspace:
         and only the owner can enter it. The temp is renamed over the
         original from inside a directory beside it, so the final rename never
         crosses a filesystem, and the staging directory is removed after the
-        swap.
+        swap. The rename ends compact's claim on the temp's name and its
+        ``.wal``'s: a file that appears at either afterwards is left alone,
+        in the directory, which then stays too, without its marker.
         The original is only ever replaced whole: an interruption at any
         point leaves it intact, and at worst a stale staging directory (with
         the temp and the ``.wal`` sidecar a hard kill mid-copy can leave)
@@ -1465,6 +1493,10 @@ class Workspace:
             # marker naming the workspace, so nothing it removes can belong
             # to anyone else; see _make_staging.
             staging: Path | None = None
+            # The temp, from the moment ATTACH may create it, and its identity
+            # once it is final: what decides whether a failure removes it.
+            own_tmp: Path | None = None
+            tmp_key: _FileKey | None = None
             attached = False
             try:
                 try:
@@ -1475,6 +1507,7 @@ class Workspace:
                     # is left alone.
                     for stale in _own_stale_stagings(target):
                         try:
+                            _remove_temp(stale)
                             _remove_staging(stale)
                         except OSError as exc:
                             raise WorkspaceError(
@@ -1490,6 +1523,7 @@ class Workspace:
                     tmp_wal = _wal(tmp)
                     row = con.execute("SELECT current_database()").fetchone()
                     assert row is not None
+                    own_tmp = tmp
                     con.execute(f"ATTACH '{_quote_path(str(tmp))}' AS compact_dst")
                     attached = True
                     # DuckDB has just created the temp with the umask, which
@@ -1521,7 +1555,7 @@ class Workspace:
                             "rewritten file, so that file may not hold every row; it was "
                             "not swapped in. The workspace is unchanged"
                         )
-                    new_key = _file_key(tmp)
+                    tmp_key = new_key = _file_key(tmp)
                     if new_key != key:
                         # The temp is private to this compact (fresh file, held
                         # exclusive lock on the source), so claiming its identity
@@ -1536,22 +1570,29 @@ class Workspace:
                 except BaseException:
                     # Clean up while the source connection, and with it the
                     # exclusive lock, is still held. Only this compact's own
-                    # staging directory and what it put there are removed; if
-                    # the swap has landed (an interrupt just after the rename)
-                    # the temp is no longer in it. Best effort, so the error
-                    # that brought us here is the one that propagates;
-                    # whatever is left keeps its marker, and the next compact
-                    # removes it.
+                    # artifacts are removed: its marked staging directory and,
+                    # unless the swap has landed (an interrupt just after the
+                    # rename), the temp and its .wal. Once it has landed,
+                    # neither name is this compact's any more. Best effort, so
+                    # the error that brought us here is the one that
+                    # propagates; a temp that could not be removed keeps its
+                    # marker, and the next compact removes it.
                     if attached:
                         # So DuckDB writes nothing more into the directory.
                         with suppress(Exception):
                             con.execute("DETACH compact_dst")
                     if staging is not None:
                         with suppress(OSError):
+                            if own_tmp is not None and (
+                                tmp_key is None or not _swap_landed(own_tmp, tmp_key, target)
+                            ):
+                                _remove_temp(staging)
                             _remove_staging(staging)
                     raise
                 # The temp is the workspace now. What is left is the staging
-                # directory this compact created, holding only its marker; its
+                # directory this compact created, holding only its marker. The
+                # rename gave up the temp's name and its .wal's, so a file now
+                # at either is not this compact's and stays. The directory's
                 # name is this compact's alone, so removing it cannot touch
                 # another compact's staging even though a compact in another
                 # process may already have started on the new file. That one

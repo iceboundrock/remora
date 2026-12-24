@@ -363,11 +363,14 @@ staging directory belongs to. The temp is written inside it as `compact.duckdb`,
 and only its owner can enter it. The temp is swapped in from there, and the
 staging directory is removed after the swap. Its name is that compact's alone, so
 removing it cannot touch the staging of another compact that has already started
-on the new file.
+on the new file. The rename also ends compact's claim on the temp's name and its
+`.wal`'s: a file that appears at either afterwards is left alone, and so is the
+directory holding it, without its marker.
 
-compact removes only what it can prove is its own. Its own temp and staging
-directory, on failure or success. And, once it holds the lock (so no compact of
-this workspace is in flight), a staging directory an earlier compact of the same
+compact removes only what it can prove is its own. Its own staging directory, on
+failure or success, and its own temp and `.wal` when it fails before the swap.
+And, once it holds the lock (so no compact of this workspace is in flight), a
+staging directory an earlier compact of the same
 workspace was killed before removing: a real directory at an exact
 `remora-compact-<16 hex digits>` name, owned by this user, holding the marker
 naming this workspace and nothing but the files a compact puts there. Anything

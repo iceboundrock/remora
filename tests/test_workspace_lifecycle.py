@@ -343,7 +343,7 @@ import sys
 
 import remora.workspace.workspace as workspace_module
 
-real_remove = workspace_module._remove_staging
+real_remove = workspace_module._remove_temp
 state = {"failed": False, "parked": False}
 
 def fail(src, dst):
@@ -358,7 +358,7 @@ def remove(staging):
     real_remove(staging)
 
 workspace_module.copy_permissions = fail
-workspace_module._remove_staging = remove
+workspace_module._remove_temp = remove
 
 from remora.workspace import Workspace
 
@@ -602,6 +602,132 @@ class TestCompact:
                 rows = con.execute("SELECT frame_number FROM pkts").fetchall()
         assert rows == [(7,)]
         assert _snapshot(tmp_path, but=path.name) == before
+
+    @pytest.mark.parametrize("outcome", ["success", "interrupt", "interrupt-reswapped"])
+    @pytest.mark.parametrize(
+        "names",
+        [
+            ("compact.duckdb",),
+            ("compact.duckdb.wal",),
+            ("compact.duckdb", "compact.duckdb.wal"),
+        ],
+    )
+    def test_files_at_the_temp_names_after_the_swap_survive_cleanup(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        names: tuple[str, ...],
+        outcome: str,
+    ) -> None:
+        # The rename ends compact's ownership of the temp's name and its
+        # .wal's, so what appears there afterwards is someone else's file,
+        # whether compact returns or an interrupt lands just after the
+        # rename, even if another compact has replaced the workspace again
+        # by then so that it no longer has the temp's identity.
+        path = tmp_path / "ws.duckdb"
+        real_replace = os.replace
+        vacated: list[Path] = []
+
+        def occupy(src: Path, dst: Path) -> None:
+            real_replace(src, dst)
+            vacated.append(Path(src).parent)
+            for name in names:
+                (vacated[0] / name).write_bytes(b"theirs")
+            if outcome == "interrupt-reswapped":
+                again = tmp_path / "again"
+                again.write_bytes(Path(dst).read_bytes())
+                real_replace(again, dst)
+            if outcome != "success":
+                raise KeyboardInterrupt
+
+        with Workspace(path, mode="rw") as ws:
+            with ws.write() as con:
+                con.execute(
+                    "INSERT INTO pkts (frame_number, frame_time) "
+                    "VALUES (7, TIMESTAMP '2024-01-01 00:00:00')"
+                )
+            monkeypatch.setattr(os, "replace", occupy)
+            if outcome == "success":
+                ws.compact()
+            else:
+                with pytest.raises(KeyboardInterrupt):
+                    ws.compact()
+            monkeypatch.undo()
+            (staging,) = vacated
+            # Without the marker, a later compact leaves the files alone too.
+            ws.compact()
+            with ws.read() as con:
+                rows = con.execute("SELECT frame_number FROM pkts").fetchall()
+        assert rows == [(7,)]
+        assert {p.name: p.read_bytes() for p in staging.iterdir()} == dict.fromkeys(
+            names, b"theirs"
+        )
+        assert {p.name for p in tmp_path.iterdir()} == {path.name, staging.name}
+
+    def test_interrupt_just_after_the_swap_removes_the_staging_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = tmp_path / "ws.duckdb"
+        real_replace = os.replace
+
+        def interrupted(src: Path, dst: Path) -> None:
+            real_replace(src, dst)
+            raise KeyboardInterrupt
+
+        with Workspace(path, mode="rw") as ws:
+            monkeypatch.setattr(os, "replace", interrupted)
+            with pytest.raises(KeyboardInterrupt):
+                ws.compact()
+            monkeypatch.undo()
+            assert [p.name for p in tmp_path.iterdir()] == [path.name]
+            ws.compact()
+
+    def test_failed_swap_removes_the_temp_and_its_wal(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Until the rename lands both names are compact's, so a failure
+        # there removes both.
+        path = tmp_path / "ws.duckdb"
+
+        def boom(src: Path, dst: Path) -> None:
+            assert Path(src).exists()
+            Path(src).with_name("compact.duckdb.wal").write_bytes(b"sidecar")
+            raise OSError("simulated failure at the swap")
+
+        with Workspace(path, mode="rw") as ws:
+            monkeypatch.setattr(os, "replace", boom)
+            with pytest.raises(OSError, match="simulated failure"):
+                ws.compact()
+            monkeypatch.undo()
+        assert [p.name for p in tmp_path.iterdir()] == [path.name]
+
+    @pytest.mark.parametrize("occupied", [False, True])
+    def test_failed_marker_removes_no_file_at_the_temp_names(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, occupied: bool
+    ) -> None:
+        # The marker is written before any temp exists, so nothing at the
+        # temp's names is compact's when that fails.
+        path = tmp_path / "ws.duckdb"
+        names = ("compact.duckdb", "compact.duckdb.wal") if occupied else ()
+        made: list[Path] = []
+
+        def no_marker(marker: Path, data: bytes) -> None:
+            made.append(marker.parent)
+            for name in names:
+                (marker.parent / name).write_bytes(b"theirs")
+            raise OSError("simulated failure to write the marker")
+
+        with Workspace(path, mode="rw") as ws:
+            monkeypatch.setattr(workspace_module, "_write_exclusive", no_marker)
+            with pytest.raises(OSError, match="failure to write the marker"):
+                ws.compact()
+            monkeypatch.undo()
+        (staging,) = made
+        assert staging.exists() is occupied
+        if occupied:
+            assert {p.name: p.read_bytes() for p in staging.iterdir()} == dict.fromkeys(
+                names, b"theirs"
+            )
 
     def test_staging_name_taken_by_anything_is_skipped_not_reused(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
