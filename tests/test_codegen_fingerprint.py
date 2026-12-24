@@ -601,9 +601,8 @@ class TestParseTsharkVersion:
 class TestRunTsharkDecodesUtf8:
     def test_non_ascii_output_reads_back_whatever_the_locale(self) -> None:
         # tshark writes UTF-8 on every platform, and a -G fields dump carries
-        # non-ASCII descriptions. Decoded through the locale codec, this passes
-        # on a UTF-8 locale and fails on Windows: U+201D is E2 80 9D, and
-        # cp1252 leaves 0x9D undefined (#130).
+        # non-ASCII descriptions, so it is decoded as UTF-8 by name rather
+        # than through whatever codec the locale picks (#130).
         text = "µs ”quoted”"
         code = f"import sys; sys.stdout.buffer.write({text.encode('utf-8')!r})"
         assert fingerprint_module._run_tshark(sys.executable, "-c", code) == text
@@ -726,7 +725,7 @@ class TestMain:
         captured = capsys.readouterr()
         assert "error:" in captured.err
         assert "tshark not found" in captured.err
-        # repr, as the message prints it: a Windows path's backslashes come out doubled.
+        # repr, as the message prints it.
         assert repr(missing) in captured.err
 
     def test_failing_tshark_exits_2(

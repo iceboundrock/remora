@@ -36,7 +36,11 @@ without re-dissecting the capture each time.
 
 ### Prerequisites
 
-- Python 3.13 or later. CI tests Python 3.13 and 3.14 on Linux and Python 3.13 on Windows.
+- Linux or macOS. Remora v1 supports only these two; native Windows is not
+  supported or tested. Windows users may be able to run Remora under WSL 2, which
+  is untested and unsupported.
+- Python 3.13 or later. CI runs the full suite on Linux with Python 3.13 and 3.14,
+  and the tests that need no tshark on macOS (Apple Silicon) with Python 3.13.
 - [tshark](https://www.wireshark.org/download.html) from a
   [supported release series](#supported-wiresharktshark-versions), installed and on `PATH`.
   Alternatively, set `TSHARK` or pass `tshark="/path/to/tshark"` to `Capture`.
@@ -62,8 +66,8 @@ Three other version facts are separate from this policy:
   version below 4.6.0 before reading packets. Passing that check does not make a
   version supported: 4.6.x loses support when upstream ends it, and a newer
   build is not supported automatically.
-- **CI coverage:** CI tests the builds that the Wireshark stable PPA (Linux) and
-  Chocolatey (Windows) ship at the time, not every maintained series.
+- **CI coverage:** CI tests the build that the Wireshark stable PPA ships for Linux
+  at the time, not every maintained series. The macOS job runs no tshark.
 - **Code generation pin:** the shipped protocol modules are generated with the one
   build pinned in [codegen.toml](codegen.toml). You do not need that exact build
   to use Remora.

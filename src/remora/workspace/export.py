@@ -425,9 +425,9 @@ def export_parquet(con: DuckDBPyConnection, table: str, path: str | os.PathLike[
             f"COPY (SELECT {projection} FROM main.{_quote_ident(table)}) "
             f"TO '{_quote_literal(str(tmp))}' (FORMAT PARQUET)"
         )
-        # os.replace, not os.rename: on Windows the latter refuses an existing
-        # destination. The temp directory is in the destination's own
-        # directory, so the rename never crosses a filesystem.
+        # Replaces an existing destination. The temp directory is in the
+        # destination's own directory, so the rename never crosses a
+        # filesystem.
         os.replace(tmp, target)
     finally:
         # Empty after a successful rename; holds the partial export otherwise.

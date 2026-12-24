@@ -186,19 +186,6 @@ class TestPathQuoting:
         assert read_table(out).num_rows == len(ROWS)
 
 
-def symlink_or_skip(link: Path, target: Path) -> None:
-    """Create ``link`` pointing at ``target``, or skip where this OS refuses.
-
-    ``windows-latest`` creates symlinks unprivileged, but a Windows host
-    without Developer Mode or ``SeCreateSymbolicLinkPrivilege`` refuses with
-    an ``OSError``; that is the one real obstacle, so it is the skip's reason.
-    """
-    try:
-        link.symlink_to(target)
-    except OSError as exc:
-        pytest.skip(f"cannot create a symlink here: {exc}")
-
-
 def assert_still_a_workspace(path: Path) -> None:
     """The workspace file is untouched: not Parquet, and still openable."""
     with open(path, "rb") as handle:
@@ -222,7 +209,7 @@ class TestDestinationGuard:
     def test_symlink_to_the_workspace_is_refused(self, ws_path: Path, tmp_path: Path) -> None:
         # A pathname comparison misses this; file identity does not.
         alias = tmp_path / "alias.duckdb"
-        symlink_or_skip(alias, ws_path)
+        alias.symlink_to(ws_path)
         with Workspace(ws_path) as ws, pytest.raises(WorkspaceError, match="database file itself"):
             ws.export_parquet("pkts", alias)
         assert alias.is_symlink()
@@ -242,7 +229,7 @@ class TestDestinationGuard:
         # DuckDB reports the resolved path, so the guard checks the resolved
         # form as well as the reported one and catches either spelling.
         alias = tmp_path / "opened-through.duckdb"
-        symlink_or_skip(alias, ws_path)
+        alias.symlink_to(ws_path)
         with Workspace(alias) as ws:
             with pytest.raises(WorkspaceError, match="database file itself"):
                 ws.export_parquet("pkts", ws_path)
@@ -292,7 +279,7 @@ class TestDestinationGuard:
         # link, so the workspace inode is never opened.
         monkeypatch.setattr(export_module, "_check_destination", lambda target, database: None)
         out = tmp_path / "planted.parquet"
-        symlink_or_skip(out, ws_path)
+        out.symlink_to(ws_path)
         with Workspace(ws_path) as ws:
             ws.export_parquet("pkts", out)
         assert not out.is_symlink()
@@ -307,9 +294,8 @@ class TestDestinationGuard:
         out = tmp_path / "planted-hard.parquet"
         os.link(ws_path, out)
         db_inode = os.stat(ws_path).st_ino
-        # On Windows too the rename replaces the planted name although the ro
-        # Workspace holds the database open through its other name: duckdb
-        # opens it with FILE_SHARE_DELETE (src/remora/workspace/AGENTS.md).
+        # The rename replaces the planted name although the ro Workspace holds
+        # the database open through its other name.
         with Workspace(ws_path) as ws:
             ws.export_parquet("pkts", out)
         assert os.stat(out).st_ino != db_inode
@@ -369,8 +355,7 @@ class TestAtomicReplace:
         first = export_module._make_temp_dir(target)
         second = export_module._make_temp_dir(target)
         try:
-            if os.name == "posix":  # mode bits are POSIX-only; Windows has the read-only attribute
-                assert stat.S_IMODE(os.stat(first).st_mode) == 0o700
+            assert stat.S_IMODE(os.stat(first).st_mode) == 0o700
             assert first.is_dir()
             assert first != second
             assert first.parent == tmp_path
@@ -400,8 +385,7 @@ class TestAtomicReplace:
             export_parquet(Watcher(con), "pkts", out)  # type: ignore[arg-type]
         assert len(seen) == 1
         directory, mode = seen[0]
-        if os.name == "posix":  # mode bits are POSIX-only
-            assert mode == 0o700
+        assert mode == 0o700
         assert directory != tmp_path
         assert directory.parent == tmp_path
         assert not directory.exists()
