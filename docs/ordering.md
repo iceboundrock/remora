@@ -97,7 +97,7 @@ The promise names a sort key, and it is justified only when **both** hold:
 
 An unsorted export usually *looks* sorted, because materialization appends in
 frame order. That is an observation about one file, not a guarantee. On duckdb
-1.5.6, updating one row's list column moved that row to the end of the table
+2.0.1, updating one row's list column moved that row to the end of the table
 ([measured below](#reproduce)).
 
 ## Data types that affect a sort or a key
@@ -358,8 +358,9 @@ con.execute('UPDATE t SET ports = [7] WHERE frame_number = 2')
 print(con.execute('SELECT frame_number FROM t').fetchall())"
 ```
 
-Observed on 2026-12-24 with TShark 4.6.10, duckdb 1.5.6 and CPython 3.13.18 on
-Linux:
+Observed on 2026-12-24 with CPython 3.13.18 on Linux. The tshark rows were
+measured with TShark 4.6.10, and the two DuckDB rows at the end with duckdb
+2.0.1:
 
 | Observation | Result |
 | --- | --- |

@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 import remora.workspace.swap as swap_module
-from conftest import duckdb_shares_delete
 from remora.workspace.errors import WorkspaceError
 from remora.workspace.swap import (
     SourceReplacedError,
@@ -157,11 +156,10 @@ class TestVerifiedReplaceAndRemove:
 
 
 class TestExplainRenameError:
-    def test_no_delete_sharing_names_duckdb_floor_and_retry(self, tmp_path: Path) -> None:
+    def test_no_delete_sharing_names_the_cause_and_retry(self, tmp_path: Path) -> None:
         message = explain_rename_error(32, tmp_path / "ws.duckdb")
         assert message is not None
         assert "delete sharing" in message
-        assert "1.5.0" in message
         assert "retry" in message
         assert "ws.duckdb" in message
 
@@ -218,9 +216,6 @@ class TestWindowsRename:
         assert target.read_bytes() == b"new"
         assert not tmp.exists()
 
-    @pytest.mark.skipif(
-        not duckdb_shares_delete(), reason="needs duckdb >= 1.5.0 (opens with FILE_SHARE_DELETE)"
-    )
     def test_replaces_file_held_open_by_duckdb(self, tmp_path: Path) -> None:
         duckdb = pytest.importorskip("duckdb")
         target = tmp_path / "ws.duckdb"
@@ -248,8 +243,8 @@ class TestWindowsRename:
         tmp = tmp_path / "new"
         target.write_bytes(b"old")
         tmp.write_bytes(b"new")
-        # A CRT open() shares read and write but not delete — what a DuckDB
-        # older than 1.5.0, or a scanner, looks like to the rename.
+        # A CRT open() shares read and write but not delete, which is
+        # what a scanner looks like to the rename.
         with open(target, "rb"), pytest.raises(WorkspaceError, match="delete sharing"):
             replace_file(tmp, target)
         assert target.read_bytes() == b"old"
@@ -272,9 +267,6 @@ class TestWindowsRename:
         assert target.read_bytes() == b"old"
         assert tmp.read_bytes() == b"new"
 
-    @pytest.mark.skipif(
-        not duckdb_shares_delete(), reason="needs duckdb >= 1.5.0 (opens with FILE_SHARE_DELETE)"
-    )
     def test_os_replace_cannot_replace_an_open_file(self, tmp_path: Path) -> None:
         # Pins why swap.py exists: the stdlib rename is the legacy MoveFileExW,
         # which refuses a target with any open handle — even one opened with
@@ -292,9 +284,6 @@ class TestWindowsRename:
         finally:
             con.close()
 
-    @pytest.mark.skipif(
-        not duckdb_shares_delete(), reason="needs duckdb >= 1.5.0 (opens with FILE_SHARE_DELETE)"
-    )
     def test_replace_file_with_non_bmp_directory_name(self, tmp_path: Path) -> None:
         # FileNameLength must count UTF-16 units, not code points. A non-BMP
         # character (an emoji in a directory name) has one more UTF-16 unit

@@ -8,18 +8,14 @@ version = "0.1.0"
 description = "A type-safe, IDE-friendly Python DSL for Wireshark/tshark capture analysis"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.13"
 authors = [{ name = "Ruoshi Li", email = "iceboundrock@gmail.com" }]
-# remora.codegen reads codegen.toml; tomllib is only stdlib from 3.11 on.
-dependencies = ["tomli>=2.5.0; python_version < '3.11'"]
+dependencies = []
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: System :: Networking :: Monitoring",
@@ -35,7 +31,7 @@ wireless = ["remora-wireless==0.1.0"]
 industrial = ["remora-industrial==0.1.0"]
 telecom = ["remora-telecom==0.1.0"]
 # DuckDB workspace (M4). Core stays dependency-free for tshark-only users.
-workspace = ["duckdb>=1.5.6"]
+workspace = ["duckdb>=2.0.0"]
 # Arrow output for Query.arrow() (#35). Separate from "workspace" on purpose:
 # duckdb names pyarrow only under its own "all" extra, so `remora[workspace]`
 # installs duckdb *without* it, and a workspace user who never calls .arrow()
@@ -50,7 +46,7 @@ all = [
     "remora-wireless==0.1.0",
     "remora-industrial==0.1.0",
     "remora-telecom==0.1.0",
-    "duckdb>=1.5.6",
+    "duckdb>=2.0.0",
     "pyarrow>=16",
 ]
 
@@ -59,15 +55,13 @@ psdsl = "remora.codegen.cli:main"
 
 [dependency-groups]
 dev = [
-    "duckdb>=1.5.6",
+    "duckdb>=2.0.0",
     "mypy>=2.4.1",
     # Shipped to users as the optional "arrow" extra; here unconditionally,
     # because the Arrow tests must run whether or not a user would install it.
     "pyarrow>=16",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
-    "tomli>=2.5.0",
-    "typing-extensions>=4.4",
     "remora-wireless",
     "remora-industrial",
     "remora-telecom",
@@ -104,7 +98,10 @@ select = [
     "D",   # pydocstyle — public API docstrings (issue #24)
 ]
 # D105/D107: magic methods and __init__ are documented at class level.
-ignore = ["D105", "D107"]
+# UP040/UP046: PEP 695 syntax would change the public typing API, not just its
+# spelling. typing.get_args() returns () for a `type` alias, and an inferred
+# type parameter makes the invariant FieldRef[T] covariant.
+ignore = ["D105", "D107", "UP040", "UP046"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -132,7 +129,7 @@ exclude = [
 
 [tool.mypy]
 strict = true
-python_version = "3.10"
+python_version = "3.13"
 mypy_path = "src"
 packages = ["remora"]
 

@@ -22,7 +22,8 @@ than answering. Two constructs are refused outright for the same reason —
 a `matches` pattern RE2 cannot run, and `contains` on a `BLOB` column.
 
 Install it with the `workspace` extra — `pip install 'remora[workspace]'`, which
-adds duckdb. `remora.workspace` is import-pure: importing it never imports
+adds duckdb 2.0 or later; like the rest of remora, it needs Python 3.13 or later.
+`remora.workspace` is import-pure: importing it never imports
 duckdb, which only loads when a connection is actually opened.
 
 ## Quickstart
@@ -185,6 +186,24 @@ text. A version 3 file's field registry and its columns agree with each other,
 so nothing but the version row tells it apart, and reusing it would hand back
 text where the protocol stubs now promise a `UUID` or `bytes`. The schema
 version went to 4, and a version 3 file is refused the same way.
+
+### DuckDB versions and the file format
+
+The workspace needs DuckDB 2.0 or later. **A workspace created on DuckDB 2.x
+cannot be opened by DuckDB 1.x**: duckdb 1.5.6 refuses one written by 2.0.1 with
+an `IOException` about the file's version number.
+
+A workspace created on 1.x does not need to be rebuilt. Remora's own layout is
+the same on both, so its schema version did not change. Measured with a
+workspace created on duckdb 1.5.6 and opened on 2.0.1:
+
+| On duckdb 2.0.1 | Result | Opens on 1.5.6 afterwards |
+| --- | --- | --- |
+| Query, reuse as a hit, annotate, backfill, `build_streams()` | Works in place | Yes |
+| `compact()` | Works, and writes a new file in the 2.x format | **No** |
+
+So a file shared with a program that still uses DuckDB 1.x stays readable there
+only until it is compacted.
 
 ### The fingerprint's blind spot
 
@@ -390,7 +409,7 @@ by hand.
 | Interruption | The original is replaced whole, so a crash at any point leaves it intact, and at worst a stale marked staging directory (with the temp and its `.wal`, if the crash came before the swap) that the next compact removes once it holds the lock. On Windows a temp the crash left before its claim was written (the instant after its exclusive creation), and the temp's `.wal` whatever the claim, are not provably compact's and stay for removal by hand. A compact that fails removes its own artifacts before it releases the lock. A stale staging directory of this workspace that cannot be removed, such as one whose mode its owner made read-only, makes compact raise `WorkspaceError` naming the path, with the workspace unchanged |
 | Symlinks | Compacts the *resolved* target, so a symlink survives as a symlink. A **hard link** cannot survive an atomic swap: the replaced name gets the new inode, the other name keeps the old one, and the two diverge |
 | Permissions | The compacted file keeps the workspace file's restrictions: the mode bits, and on Windows also the DACL and whether it inherits (#132). A `0o640` workspace stays `0o640`, and a Windows file made private inside a shared folder stays private. They are set while the temp is still an empty database, before any row is copied: on POSIX by name right after `ATTACH`, inside the private staging directory, and on Windows before `ATTACH`, through the descriptor that created and claimed the temp, so they reach only that file and never another program's file put at its name in the shared directory. If they cannot be, `compact()` raises `WorkspaceError` and the workspace is unchanged. Ownership follows the fresh file. While the temp and its `.wal` hold rows, other users are kept from them on POSIX by the `0o700` staging directory, since a mode set after creation cannot revoke a descriptor opened before it and the `.wal` never gets the file's mode, and on Windows by DuckDB opening both without read or write sharing (#147). None of this covers the workspace's own `.wal`: see [File permissions](#file-permissions-the-directory-is-the-boundary) |
-| Platform | POSIX, and **Windows with duckdb ≥ 1.5.0** (which opens its database with `FILE_SHARE_DELETE`, so the file can be renamed over while compact's exclusive connection holds it) on Windows 10 1607 / Server 2016 or later, NTFS (ReFS unverified). A sharing violation (Windows error 32, such as an older duckdb or a handle without delete sharing) or a volume without POSIX rename semantics makes `compact()` raise `WorkspaceError` naming the requirement, with the workspace unchanged (#85). Access denied (Windows error 5) propagates as the original `PermissionError`: it may mean missing delete permission on the workspace file and its directory, not a sharing conflict. Paths longer than 260 characters are unverified on Windows |
+| Platform | POSIX, and **Windows** (DuckDB opens its database with `FILE_SHARE_DELETE`, so the file can be renamed over while compact's exclusive connection holds it) on Windows 10 1607 / Server 2016 or later, NTFS (ReFS unverified). A sharing violation (Windows error 32, a handle without delete sharing) or a volume without POSIX rename semantics makes `compact()` raise `WorkspaceError` naming the requirement, with the workspace unchanged (#85). Access denied (Windows error 5) propagates as the original `PermissionError`: it may mean missing delete permission on the workspace file and its directory, not a sharing conflict. Paths longer than 260 characters are unverified on Windows |
 
 When to run it: after deleting a lot of annotations, after repeated
 re-materialization cycles, or before archiving a workspace — not routinely, and
@@ -404,7 +423,7 @@ What keeps other users from a workspace's data is the permissions of the
 
 DuckDB writes committed rows into a `<name>.wal` sidecar before checkpointing
 them into the database file, and creates that sidecar with the process defaults
-rather than the database file's permissions. Measured with duckdb 1.5.6: with
+rather than the database file's permissions. Measured with duckdb 2.0.1: with
 `ws.duckdb` at `0o600` in a `0o755` directory under umask `022`, every
 `write()` that commits creates `ws.duckdb.wal` at `0o644`, and the committed
 rows sit in it, readable by any local user, until the next checkpoint (by

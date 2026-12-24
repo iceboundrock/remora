@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 duckdb = pytest.importorskip("duckdb")
 
-UTC_NOW = datetime(2026, 8, 18, 12, 30, 45, 123456, tzinfo=timezone.utc)
+UTC_NOW = datetime(2026, 8, 18, 12, 30, 45, 123456, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -96,7 +96,7 @@ class TestAddAndList:
     def test_created_at_comes_back_as_aware_utc(self, con: DuckDBPyConnection) -> None:
         add_annotation(con, "packet", 1, "a", created_at=UTC_NOW)
         stored = list_annotations(con)[0].created_at
-        assert stored.tzinfo is timezone.utc
+        assert stored.tzinfo is UTC
         assert stored == UTC_NOW
 
     def test_naive_created_at_is_taken_as_utc(self, con: DuckDBPyConnection) -> None:
@@ -104,10 +104,10 @@ class TestAddAndList:
         assert list_annotations(con)[0].created_at == UTC_NOW
 
     def test_default_created_at_is_now_utc(self, con: DuckDBPyConnection) -> None:
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         add_annotation(con, "packet", 1, "a")
         stored = list_annotations(con)[0].created_at
-        assert stored.tzinfo is timezone.utc
+        assert stored.tzinfo is UTC
         assert stored >= before.replace(microsecond=0)
 
     def test_missing_target_is_flagged_orphaned(self, con: DuckDBPyConnection) -> None:

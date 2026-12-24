@@ -21,12 +21,12 @@ from __future__ import annotations
 import os
 import shutil
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from ipaddress import IPv4Address
 from pathlib import Path
+from typing import assert_type
 
 import pytest
-from typing_extensions import assert_type
 
 import remora.capture as capture_module
 from remora import DNS, IP, TCP, UDP, Capture
@@ -57,7 +57,7 @@ FRAME_TIME = FieldRef[datetime]("frame.time_epoch", "FT_ABSOLUTE_TIME", False)
 
 #: Frame 3's arrival time (epoch 1700000002), used as a residual boundary that
 #: keeps exactly the last frame.
-FRAME_3_TIME = datetime(2023, 11, 14, 22, 13, 22, tzinfo=timezone.utc)
+FRAME_3_TIME = datetime(2023, 11, 14, 22, 13, 22, tzinfo=UTC)
 
 # REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.

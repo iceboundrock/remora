@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 duckdb = pytest.importorskip("duckdb")
 
-from datetime import datetime, timezone  # noqa: E402
+from datetime import UTC, datetime  # noqa: E402
 from ipaddress import IPv4Address, IPv6Address  # noqa: E402
 from uuid import UUID  # noqa: E402
 
@@ -162,7 +162,7 @@ class TestMaterializeInto:
 
     def test_unpushable_filter_refused_untouched(self, tmp_path: Path) -> None:
         # SIM300: the field ref must be on the left; that is what builds an Expr.
-        unpushable = FRAME_TIME_T == datetime(2021, 3, 1, tzinfo=timezone.utc)  # noqa: SIM300
+        unpushable = FRAME_TIME_T == datetime(2021, 3, 1, tzinfo=UTC)  # noqa: SIM300
         runner = FakeRunner(ROWS)
         pcap = make_pcap(tmp_path)
         ws_path = tmp_path / "ws.duckdb"

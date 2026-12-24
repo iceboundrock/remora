@@ -7,9 +7,9 @@ are verified when mypy checks this file and are no-ops at runtime.
 from __future__ import annotations
 
 from ipaddress import IPv4Address
+from typing import assert_type
 
 import pytest
-from typing_extensions import assert_type
 
 from remora.expr import Comparison, Expr, Not
 from remora.fields import (

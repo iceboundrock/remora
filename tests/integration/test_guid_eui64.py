@@ -24,11 +24,10 @@ import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_type
 from uuid import UUID
 
 import pytest
-from typing_extensions import assert_type
 
 from remora import DNS, Capture
 from remora.compile.predicate import compile_predicate

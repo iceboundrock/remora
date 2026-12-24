@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "remora-industrial"
 version = "0.1.0"
 description = "Industrial-protocol tables for remora (modbus, mbtcp, dnp3, …)"
-requires-python = ">=3.10"
+requires-python = ">=3.13"
 authors = [{ name = "Ruoshi Li", email = "iceboundrock@gmail.com" }]
 dependencies = ["remora==0.1.0"]
 

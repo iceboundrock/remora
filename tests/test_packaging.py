@@ -6,6 +6,7 @@ import importlib
 import os
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -13,11 +14,6 @@ import pytest
 import remora.proto
 from remora.proto._extras import EXTRAS_MODULES
 from remora.proto._meta import ProtocolBase
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 REPO = Path(__file__).resolve().parents[1]
 EXTRA_NAMES = ("wireless", "industrial", "telecom")

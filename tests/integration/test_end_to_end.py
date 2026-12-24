@@ -20,9 +20,9 @@ import os
 import shutil
 from ipaddress import IPv4Address
 from pathlib import Path
+from typing import assert_type
 
 import pytest
-from typing_extensions import assert_type
 
 from remora import DNS, IP, TCP, UDP, Capture
 from remora.capture import _build_argv, _resolve_tshark

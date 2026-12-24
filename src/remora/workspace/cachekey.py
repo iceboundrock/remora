@@ -42,7 +42,7 @@ import hashlib
 import os
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Final
 
 from remora.workspace.schema import CacheKeyRecord
@@ -295,5 +295,5 @@ def make_cache_key(
         dfilter=dfilter,
         tshark_version=tshark_version,
         argv=canonical_argv,
-        created_at=created_at if created_at is not None else datetime.now(timezone.utc),
+        created_at=created_at if created_at is not None else datetime.now(UTC),
     )

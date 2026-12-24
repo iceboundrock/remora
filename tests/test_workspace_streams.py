@@ -10,7 +10,7 @@ it materializes a real capture and checks the rollups against tshark's own
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from ipaddress import IPv4Address
 from typing import TYPE_CHECKING, Any
 
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 duckdb = pytest.importorskip("duckdb")
 
-UTC_NOW = datetime(2026, 8, 18, 12, 0, 0, tzinfo=timezone.utc)
+UTC_NOW = datetime(2026, 8, 18, 12, 0, 0, tzinfo=UTC)
 
 # The prerequisite field set with the ftypes a real materialization would use.
 PREREQ_FTYPES: dict[str, str] = {

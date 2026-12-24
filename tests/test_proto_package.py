@@ -8,17 +8,12 @@ the ``_meta.py``/``__init__.py`` infrastructure.
 
 from __future__ import annotations
 
-import sys
+import tomllib
 from pathlib import Path
 
 import remora.proto
 from remora.codegen.emit import mangle_protocol
 from remora.codegen.fingerprint import parse_header
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "codegen.toml"
 assert remora.proto.__file__ is not None

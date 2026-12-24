@@ -23,7 +23,7 @@ the other two. The value-side guard in :mod:`remora.compile.sql` cannot
 see this — the *value* is ASCII — so the pattern side is closed here, and the two
 halves together are what make the three engines agree.
 
-What RE2 refuses, measured against duckdb 1.5.5:
+What RE2 refuses, measured against duckdb 2.0.1:
 
 - **Lookarounds** ``(?=`` ``(?!`` ``(?<=`` ``(?<!`` -> "invalid perl operator".
   ``(?:`` is fine; it is the only other group prefix the ``Expr`` subset allows.

@@ -9,7 +9,7 @@ table-driven row-set suite shared with the display-filter backend lives in
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address
 
 import pytest
@@ -176,7 +176,7 @@ class TestTypedConversion:
         assert pred(FakePacket({"frame.loss": ("0.5",)})) is False
 
     def test_datetime_comparison(self) -> None:
-        moment = datetime(2021, 7, 1, tzinfo=timezone.utc)  # epoch 1625097600
+        moment = datetime(2021, 7, 1, tzinfo=UTC)  # epoch 1625097600
         # SIM300 ("Yoda condition") suppressed: swapping operands would
         # dispatch to the literal's operator, not the field's.
         pred = compile_predicate(TIME >= moment)  # noqa: SIM300
@@ -270,7 +270,7 @@ class TestMembership:
         assert pred(EMPTY) is True
 
     def test_datetime_membership_evaluates_in_python(self) -> None:
-        moment = datetime(2021, 7, 1, tzinfo=timezone.utc)  # epoch 1625097600
+        moment = datetime(2021, 7, 1, tzinfo=UTC)  # epoch 1625097600
         pred = compile_predicate(TIME.in_([moment]))
         assert pred(FakePacket({"frame.time": ("1625097600",)})) is True
         assert pred(FakePacket({"frame.time": ("1625097601",)})) is False

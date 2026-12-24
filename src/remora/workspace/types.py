@@ -45,7 +45,7 @@ batches; this module deliberately imports neither duckdb nor pyarrow, so it
 names SQL types as plain strings and encodes to plain Python values. One
 warning for #31: DuckDB exports ``UHUGEINT`` through Arrow as
 ``decimal128(38, 0)``, and the export reads the value as **signed**. On duckdb
-1.5.5 + pyarrow 25, every ``FT_IPv6`` address with the high bit set — anything
+2.0.1 + pyarrow 25, every ``FT_IPv6`` address with the high bit set — anything
 in ``8000::/1`` — comes back reinterpreted as its two's-complement negative:
 ``8000::`` as ``-170141183460469231731687303715884105728`` and
 ``ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff`` as ``-1``.
@@ -86,7 +86,7 @@ round every value on the way in and make the round trip lossy.
 :class:`datetime.timedelta` natively, and a ``timedelta`` never carries a month
 component — the part of an interval whose length depends on the date it is
 added to — so the ambiguity that usually argues against ``INTERVAL`` cannot
-arise here. One note for #32's aggregates: on duckdb 1.5.5 ``avg``, ``min``,
+arise here. One note for #32's aggregates: on duckdb 2.0.1 ``avg``, ``min``,
 ``max`` and ``median`` all take an ``INTERVAL`` directly, but ``sum`` and
 ``quantile_cont`` do not (``Binder Error: No function matches the given name
 and argument types 'sum(INTERVAL)'``), so a total or a p95 of a delta has to go
@@ -103,7 +103,7 @@ as ``FT_ETHER``'s 6 are, and ``BLOB`` order is byte order, the order Python's
 ``bytes`` and Wireshark give it. DuckDB's native ``UUID`` binds and returns
 :class:`uuid.UUID` as it is, round-trips every value exactly, and orders as
 :class:`uuid.UUID` does, by the 128-bit value (both pinned across the sign
-boundaries in ``tests/test_workspace_types.py``, measured on duckdb 1.5.6).
+boundaries in ``tests/test_workspace_types.py``, measured on duckdb 2.0.1).
 ``VARCHAR`` would have held the canonical text just as losslessly, but every
 read would need a parse and every bound literal a ``str()``. A Parquet export
 keeps the ``UUID`` logical type; DuckDB's Arrow export renders it as the
@@ -128,7 +128,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from ipaddress import IPv4Address, IPv6Address
 from typing import Any, Final
 
@@ -185,7 +185,7 @@ def to_db_timestamp(value: datetime) -> datetime:
     """
     if value.tzinfo is None:
         return value
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value.astimezone(UTC).replace(tzinfo=None)
 
 
 def from_db_timestamp(value: datetime) -> datetime:
@@ -197,7 +197,7 @@ def from_db_timestamp(value: datetime) -> datetime:
     Returns:
         The same instant, tagged as UTC.
     """
-    return value.replace(tzinfo=timezone.utc)
+    return value.replace(tzinfo=UTC)
 
 
 def _to_address_int(value: Any) -> int:

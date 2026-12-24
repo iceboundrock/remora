@@ -1583,15 +1583,15 @@ class Workspace:
         The swap is :func:`remora.workspace.swap.replace_file`: ``os.replace``
         on POSIX, and on Windows a POSIX-semantics rename
         (``FileRenameInfoEx``), which can replace the file while this
-        process's connection holds it open because DuckDB 1.5.0 and later
-        open their database with ``FILE_SHARE_DELETE`` (#85). An older
-        duckdb, a scanner holding the file for a moment, or a Windows or
-        volume without POSIX rename semantics makes the swap raise
-        :class:`WorkspaceError` naming the requirement, with the workspace
-        unchanged. Access denied (Windows error 5) may mean missing delete
-        permission rather than a sharing conflict, so its original
-        :class:`PermissionError` propagates unchanged, as does any other
-        unclassified :class:`OSError` from the rename.
+        process's connection holds it open because DuckDB opens its
+        database with ``FILE_SHARE_DELETE`` (#85). A scanner holding the
+        file for a moment, or a Windows or volume without POSIX rename
+        semantics, makes the swap raise :class:`WorkspaceError` naming the
+        requirement, with the workspace unchanged. Access denied (Windows
+        error 5) may mean missing delete permission rather than a sharing
+        conflict, so its original :class:`PermissionError` propagates
+        unchanged, as does any other unclassified :class:`OSError` from the
+        rename.
 
         The copy runs on a read-write connection to the source and the
         swap happens while that connection is still open, so the source's
@@ -1656,9 +1656,9 @@ class Workspace:
                 :class:`Workspace` on this file in this process), if the
                 workspace file's access restrictions cannot be carried onto
                 the temp (refused before any row is copied), or if the
-                Windows swap is refused (a handle without delete sharing —
-                duckdb older than 1.5.0 or a scanner — or a Windows/volume
-                without POSIX rename semantics, #85). Also if a stale
+                Windows swap is refused (a handle without delete sharing,
+                such as a scanner's, or a Windows/volume without POSIX
+                rename semantics, #85). Also if a stale
                 staging directory of this workspace from an earlier crash
                 cannot be removed, if on Windows a file it did not create is
                 already at its temp's name or replaces the temp before the

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -38,11 +38,9 @@ jobs:
       # under `packages/remora-wireless/src/remora/` and needs a `py.typed`
       # *there* — core's marker covers the extras only in a wheel install,
       # where every distribution unpacks into one `site-packages/remora/`. The
-      # `wheels` job runs this same script against that layout. --python-version
-      # 3.12 selects typeshed semantics only (for `typing.assert_type`), so this
-      # runs unchanged on every interpreter in the matrix.
+      # `wheels` job runs this same script against that layout.
       - name: Extras stubs resolve in the editable workspace
-        run: uv run mypy --strict --python-version 3.12 .github/scripts/check_stub_resolution.py
+        run: uv run mypy --strict .github/scripts/check_stub_resolution.py
       - name: Install tshark >= 4.6
         run: |
           sudo add-apt-repository -y ppa:wireshark-dev/stable
@@ -75,7 +73,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Install
         run: uv sync
       - name: Typecheck (win32 branches are only reachable here)
@@ -104,7 +102,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Install
         run: uv sync
       - name: Install Wireshark (chocolatey)
@@ -134,7 +132,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Install
         run: uv sync
       - name: Install pinned tshark (ppa:wireshark-dev/stable)
@@ -153,7 +151,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Build all distributions
         run: |
           uv build --out-dir dist
@@ -161,10 +159,10 @@ jobs:
           uv build --out-dir dist packages/remora-industrial
           uv build --out-dir dist packages/remora-telecom
       - name: Spot-check wheel contents
-        run: uv run --no-project --python 3.12 .github/scripts/check_wheel_contents.py
+        run: uv run --no-project --python 3.13 .github/scripts/check_wheel_contents.py
       - name: Core-only install refuses extras protocols helpfully
         run: |
-          uv venv --python 3.12 core-env
+          uv venv --python 3.13 core-env
           uv pip install --python core-env/bin/python dist/remora-*.whl
           core-env/bin/python -c "
           from remora.proto import TCP
@@ -183,7 +181,7 @@ jobs:
         # — no index carries them — so this keeps testing the locally built
         # wheels.
         run: |
-          uv venv --python 3.12 all-env
+          uv venv --python 3.13 all-env
           uv pip install --python all-env/bin/python --find-links dist "remora[all]"
           all-env/bin/python -c "
           import duckdb, pyarrow
@@ -197,4 +195,4 @@ jobs:
       - name: Extras stubs resolve for mypy
         run: |
           uv pip install --python all-env/bin/python mypy
-          all-env/bin/python -m mypy --strict --python-version 3.12 .github/scripts/check_stub_resolution.py
+          all-env/bin/python -m mypy --strict .github/scripts/check_stub_resolution.py

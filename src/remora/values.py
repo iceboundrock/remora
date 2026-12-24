@@ -113,7 +113,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from ipaddress import IPv4Address, IPv6Address
 from typing import Any, Generic, TypeVar
 from uuid import UUID
@@ -220,7 +220,7 @@ def _parse_bool(raw: str) -> bool:
     raise ValueError(f"invalid boolean: {raw!r}")
 
 
-_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 def _parse_epoch_parts(raw: str) -> tuple[int, int, int]:
@@ -344,7 +344,7 @@ def _absolute_time_of(text: str, *, signed_decimal: bool) -> datetime:
             _micros(frac),
             tzinfo=timezone(offset),
         )
-        return local.astimezone(timezone.utc)
+        return local.astimezone(UTC)
     legacy = _LEGACY_TIME.fullmatch(text)
     if legacy is not None:
         month_name, day, year, hour, minute, second, frac, zone = legacy.groups()
@@ -365,7 +365,7 @@ def _absolute_time_of(text: str, *, signed_decimal: bool) -> datetime:
             int(minute),
             int(second),
             _micros(frac),
-            tzinfo=timezone.utc,
+            tzinfo=UTC,
         )
     try:
         sign, seconds, micros = _parse_epoch_parts(text)

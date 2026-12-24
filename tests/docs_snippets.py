@@ -40,9 +40,9 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_PCAP = REPO_ROOT / "tests" / "data" / "sample.pcap"
 
-# The mypy floor the package supports (pyproject requires-python >= 3.10). The
+# The mypy floor the package supports (pyproject requires-python >= 3.13). The
 # snippet subprocess runs from a tmp dir, so [tool.mypy] never loads — pin it here.
-PYTHON_VERSION = "3.10"
+PYTHON_VERSION = "3.13"
 
 MODES = ("run", "exec", "typecheck")
 

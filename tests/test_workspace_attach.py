@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,7 +11,6 @@ import pytest
 
 import remora.workspace.attach as attach_module
 import remora.workspace.workspace as workspace_module
-from conftest import duckdb_shares_delete
 from remora.workspace.attach import (
     RESERVED_ALIASES,
     Attachment,
@@ -757,10 +755,6 @@ class TestLiveAliasBindsToTheAttachedFile:
     refusal would hold in one mode and not the other.
     """
 
-    @pytest.mark.skipif(
-        sys.platform == "win32" and not duckdb_shares_delete(),
-        reason="needs duckdb >= 1.5.0 (opens with FILE_SHARE_DELETE)",
-    )
     def test_a_live_alias_keeps_serving_the_file_it_was_attached_to(self, tmp_path: Path) -> None:
         peer = make_workspace(tmp_path / "peer.duckdb")
         primary = make_workspace(tmp_path / "ws.duckdb")

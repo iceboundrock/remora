@@ -16,15 +16,14 @@ from __future__ import annotations
 
 import re
 import sys
+import warnings
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_type
 
 import pytest
-from typing_extensions import assert_type
 
 import remora.workspace.materialize as materialize_module
 import remora.workspace.query as query_module
@@ -65,7 +64,7 @@ FRAME_NUMBER_ALT = FieldRef[int]("frame.number", "FT_FRAMENUM", False)
 FRAME_TIME = FieldRef[datetime]("frame.time", "FT_ABSOLUTE_TIME", False)
 FRAME_TIME_EPOCH = FieldRef[datetime]("frame.time_epoch", "FT_ABSOLUTE_TIME", False)
 
-BASE_TIME = datetime(2023, 11, 14, 22, 15, tzinfo=timezone.utc)
+BASE_TIME = datetime(2023, 11, 14, 22, 15, tzinfo=UTC)
 
 #: tcp_mixed.pcap's five frames, as raw tshark occurrences. Frame 5 is ARP (no
 #: ip.*, no tcp.*), so it exercises absent scalar and absent multi at once.
@@ -343,7 +342,7 @@ class TestRowAccess:
         assert number == 1
         assert stamp == BASE_TIME + timedelta(seconds=1)
         assert stamp is not None
-        assert stamp.tzinfo is timezone.utc
+        assert stamp.tzinfo is UTC
 
     def test_scalar_accessor_refuses_a_multi_field(self, ws: Workspace) -> None:
         row = next(iter(ws.query()))
@@ -389,7 +388,7 @@ class TestRowKeyIsReachableByReference:
         assert_type(stamp, datetime | None)
         assert stamp == BASE_TIME + timedelta(seconds=1)
         assert stamp is not None
-        assert stamp.tzinfo is timezone.utc
+        assert stamp.tzinfo is UTC
         assert stamp == row.frame_time
 
     def test_either_ftype_spelling_of_frame_number_works(self, ws: Workspace) -> None:
@@ -699,6 +698,24 @@ class TestArrowOutput:
         with pytest.raises(ImportError, match=r"remora\[arrow\]"):
             ws.query().arrow()
 
+    def test_arrow_emits_no_warning(self, ws: Workspace) -> None:
+        # duckdb 2.x warns about Arrow output on an execute() result.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert ws.query().filter(TCP.port == 443).arrow().num_rows == 2
+
+    def test_arrow_works_beside_an_unfinished_result(self, tmp_path: Path) -> None:
+        # In ro mode the caller and arrow() share one held connection, and
+        # duckdb 2.x refuses sql() on a connection with a half-read result. The
+        # catalog read arrow() does first is what clears it.
+        path = tmp_path / "ws.duckdb"
+        with Workspace(path, mode="rw") as writer:
+            seed(writer, (IP.src, TCP.port), PACKETS)
+        with Workspace(path) as ws, ws.read() as con:
+            pending = con.execute("SELECT frame_number FROM main.pkts ORDER BY frame_number")
+            assert pending.fetchone() == (1,)
+            assert ws.query().filter(TCP.port == 443).arrow().num_rows == 2
+
     def test_everything_but_arrow_works_without_pyarrow(
         self, ws: Workspace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -708,56 +725,6 @@ class TestArrowOutput:
         assert frames(query) == [1, 2]
         assert query.sql()[1] == (443,)
         assert next(iter(query)).get(IP.src) == IPv4Address("10.0.0.1")
-
-    def test_falls_back_to_fetch_arrow_table_on_older_duckdb(
-        self, ws: Workspace, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The duckdb 1.1-1.3 branch, exercised against a connection faking it.
-
-        ``remora[workspace]`` declares ``duckdb>=1.1``, where a connection has
-        ``arrow()``/``fetch_arrow_table()`` and no ``to_arrow_table()``; 1.4
-        added ``to_arrow_table()``, deprecated ``fetch_arrow_table()`` and
-        changed ``arrow()`` to return a ``RecordBatchReader`` rather than a
-        table. The locked matrix installs the new API, so the older branch is
-        unreachable without a stand-in: this wraps the real connection in a
-        proxy that hides ``to_arrow_table`` and routes ``fetch_arrow_table`` to
-        it, which is exactly the shape 1.1 presents.
-        """
-        calls: list[str] = []
-
-        class LegacyConnection:
-            """duckdb 1.1's connection surface over a modern one."""
-
-            def __init__(self, con: Any) -> None:
-                self._con = con
-
-            def __getattr__(self, name: str) -> Any:
-                if name == "to_arrow_table":
-                    raise AttributeError(name)
-                return getattr(self._con, name)
-
-            def execute(self, sql: str, params: Any = None) -> LegacyConnection:
-                # duckdb's execute() returns the connection itself, so the
-                # result of a query carries the same (faked) surface.
-                self._con.execute(sql) if params is None else self._con.execute(sql, params)
-                return self
-
-            def fetch_arrow_table(self) -> Any:
-                calls.append("fetch_arrow_table")
-                return self._con.to_arrow_table()
-
-        real_read = Workspace.read
-
-        @contextmanager
-        def legacy_read(self: Workspace) -> Iterator[Any]:
-            with real_read(self) as con:
-                yield LegacyConnection(con)
-
-        monkeypatch.setattr(Workspace, "read", legacy_read)
-        table = ws.query().filter(TCP.port == 443).arrow()
-        assert calls == ["fetch_arrow_table"]
-        assert table.column_names == ["frame_number", "frame_time", "ip_src", "tcp_port"]
-        assert table.column("frame_number").to_pylist() == [1, 2]
 
 
 class TestReadPathOnly:
