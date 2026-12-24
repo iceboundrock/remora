@@ -287,6 +287,7 @@ for a complete example and multiplicity configuration.
 
 - [Semantics](docs/semantics.md): absence, expression behavior, regex and reader limits.
 - [Workspace](docs/workspace.md): materialization, cache reuse, locking, exports and analysis.
+- [Packet ordering](docs/ordering.md): capture, time and stream order, keys, and when input counts as sorted.
 - [Code generation](docs/codegen.md): local generation, regeneration and drift checks.
 
 ## Development and contributing
