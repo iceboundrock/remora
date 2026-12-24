@@ -94,7 +94,7 @@ def _stagings(path: Path) -> list[Path]:
         if not p.name.startswith("remora-compact-") or p.is_symlink() or not p.is_dir():
             continue
         with contextlib.suppress(OSError):
-            if (p / "remora-compact").read_bytes() == expected:
+            if (p / "remora-compact").read_bytes().startswith(expected):
                 found.append(p)
     return sorted(found)
 
@@ -112,6 +112,7 @@ def _stale_staging(path: Path) -> Path:
     """Leave what a compact of ``path`` killed mid-copy leaves: its marked
     staging directory, the temp and the temp's ``.wal``."""
     staging = workspace_module._make_staging(path)
+    workspace_module._append_claim(staging, workspace_module._STAGING_CLAIM)
     (staging / "compact.duckdb").write_bytes(b"garbage from an interrupted compact")
     (staging / "compact.duckdb.wal").write_bytes(b"garbage wal")
     return staging

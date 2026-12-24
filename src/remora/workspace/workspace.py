@@ -45,6 +45,7 @@ the claim retried against the new file on a mismatch.
 
 from __future__ import annotations
 
+import errno
 import os
 import re
 import secrets
@@ -110,6 +111,9 @@ _STAGING_MARKER: Final = "remora-compact"
 # The temp inside a staging directory. A fixed name, never the
 # workspace's, so no workspace name can collide with the marker.
 _STAGING_DB: Final = "compact.duckdb"
+# The line that claims the temp's name and its .wal's for the compact, appended
+# to the marker just before ATTACH (see _owns_temp).
+_STAGING_CLAIM: Final = b"claimed\n"
 
 # ``(st_dev, st_ino)`` normally; the resolved pathname only as a fallback for
 # a file that cannot be stat'ed (see :func:`_file_key`).
@@ -231,8 +235,13 @@ def _connect(path: str, *, read_only: bool) -> DuckDBPyConnection:
 
 
 def _staging_marker(name: str) -> bytes:
-    """What compact()'s marker holds in a staging directory for workspace ``name``."""
-    return b"remora compact staging v1\n" + os.fsencode(name) + b"\n"
+    """How compact()'s marker starts in a staging directory for workspace ``name``.
+
+    The length keeps a name holding a newline from reading as a shorter name
+    followed by a claim. Claim lines follow (see :func:`_owns_temp`).
+    """
+    encoded = os.fsencode(name)
+    return b"remora compact staging v2\n%d\n%s\n" % (len(encoded), encoded)
 
 
 def _wal(path: Path) -> Path:
@@ -241,10 +250,36 @@ def _wal(path: Path) -> Path:
 
 
 def _write_exclusive(path: Path, data: bytes) -> None:
-    """Create ``path``, which must not exist, owner-only, holding ``data``."""
+    """Create ``path``, which must not exist, owner-only, holding ``data``.
+
+    A file that could not be written whole is removed again.
+    """
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+    except BaseException:
+        with suppress(OSError):
+            path.unlink()
+        raise
+
+
+def _append_claim(staging: Path, line: bytes) -> None:
+    """Append ``line`` to the marker in ``staging``, on disk before returning."""
+    fd = os.open(staging / _STAGING_MARKER, os.O_WRONLY | os.O_APPEND)
     with os.fdopen(fd, "wb") as f:
-        f.write(data)
+        f.write(line)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _seal(st: os.stat_result) -> bytes:
+    """The claim line for the finished temp with status ``st``.
+
+    The change time tells the temp from a later file that was given its freed
+    inode number. The device is left out: it can change across a reboot.
+    """
+    return b"sealed %d %d\n" % (st.st_ino, st.st_ctime_ns)
 
 
 def _make_staging(target: Path) -> Path:
@@ -256,7 +291,7 @@ def _make_staging(target: Path) -> Path:
     :func:`tempfile.mkdtemp` does. ``0o700`` is never widened by the umask.
     The marker naming ``target`` is what lets a later compact recognize the
     directory as its own debris if this one is killed (see
-    :func:`_own_stale_stagings`).
+    :func:`_own_stale_stagings`). It claims no file yet.
     """
     while True:
         staging = target.with_name(_STAGING_PREFIX + secrets.token_hex(8))
@@ -269,7 +304,7 @@ def _make_staging(target: Path) -> Path:
         _write_exclusive(staging / _STAGING_MARKER, _staging_marker(target.name))
     except BaseException:
         with suppress(OSError):
-            _remove_staging(staging)
+            staging.rmdir()
         raise
     return staging
 
@@ -280,7 +315,8 @@ def _is_own_stale_staging(staging: Path, name: str) -> bool:
     Every condition must hold: a real directory (not a symlink), owned by
     this user, holding the marker naming ``name`` and nothing but the regular
     files a compact creates there. Anything else may belong to someone else
-    and is left alone.
+    and is left alone. This is about the directory only: whether the files at
+    the temp's names are compact's too is for :func:`_owns_temp`.
     """
     try:
         st = os.lstat(staging)
@@ -296,7 +332,7 @@ def _is_own_stale_staging(staging: Path, name: str) -> bool:
             return False
         expected = _staging_marker(name)
         with open(staging / _STAGING_MARKER, "rb") as marker:
-            return marker.read(len(expected) + 1) == expected
+            return marker.read(len(expected)) == expected
     except OSError:
         return False
 
@@ -325,47 +361,60 @@ def _own_stale_stagings(target: Path) -> list[Path]:
     ]
 
 
-def _swap_landed(tmp: Path, tmp_key: _FileKey, target: Path) -> bool:
-    """True when the temp with identity ``tmp_key`` is no longer at ``tmp``.
+def _owns_temp(staging: Path, name: str) -> bool:
+    """True while the temp's name and its ``.wal``'s in ``staging`` are the compact's.
 
-    ``target`` having that identity proves the rename landed. It is not the
-    only proof needed: another process's compact may already have replaced
-    ``target`` again, so ``tmp`` itself must also still be the temp. It is
-    not followed, so a symlink to the workspace is not taken for the temp.
+    The marker on disk is the only authority, for the compact that wrote it
+    and for a later one alike, so both stop owning the names at the same
+    moment. It goes through three states:
+
+    * no claim: nothing at either name is compact's. ``compact()`` claims
+      them just before ``ATTACH``, once it has seen that both are free.
+    * claimed: both names are compact's, whatever DuckDB has made of them.
+    * sealed: written, and synced, before the rename, recording the finished
+      temp's identity. The names are compact's only while that very file is
+      still at the temp's name; the rename takes it away and so ends the
+      claim atomically, with no step an interruption could skip.
+
+    A seal cut short by a crash or a full disk has no newline and does not
+    count: the rename only follows a complete one.
     """
-    if _file_key(target) == tmp_key:
-        return True
+    header = _staging_marker(name)
     try:
-        st = os.lstat(tmp)
-    except OSError:
-        return True
-    return (st.st_dev, st.st_ino) != tmp_key
+        marker = (staging / _STAGING_MARKER).read_bytes()
+        if not marker.startswith(header):
+            return False
+        claims = marker[len(header) :].splitlines(keepends=True)
+        if claims and not claims[-1].endswith(b"\n"):
+            claims.pop()
+        if claims == [_STAGING_CLAIM]:
+            return True
+        return claims == [_STAGING_CLAIM, _seal(os.lstat(staging / _STAGING_DB))]
+    except FileNotFoundError:
+        return False
 
 
-def _remove_temp(staging: Path) -> None:
-    """Remove the temp database and its ``.wal`` from ``staging``.
+def _remove_staging(staging: Path, name: str) -> None:
+    """Remove what a compact of workspace ``name`` owns of ``staging``.
 
-    Only while they are a compact's: from its ``ATTACH`` until the swap lands,
-    or in a proven stale staging directory. The rename ends that ownership,
-    and whatever is at either name afterwards is someone else's file.
+    The one removal every cleanup goes through: after a swap, after a
+    failure, and of a stale directory. The temp and its ``.wal`` go only while
+    :func:`_owns_temp` says they are compact's. The marker goes after them, so
+    a removal that fails part way leaves debris a later compact still
+    recognizes. Never a tree: a directory that holds anything else stays,
+    without the marker, so no later compact looks at it again.
     """
-    tmp = staging / _STAGING_DB
-    _wal(tmp).unlink(missing_ok=True)
-    tmp.unlink(missing_ok=True)
-
-
-def _remove_staging(staging: Path) -> None:
-    """Remove a staging directory a compact owns, holding only its marker.
-
-    A temp that is still the compact's goes first, through
-    :func:`_remove_temp`, so a removal that fails part way keeps the marker
-    and leaves debris a later compact still recognizes. Never a tree:
-    whatever else is in the directory makes the final ``rmdir`` fail rather
-    than be deleted, and without the marker no later compact takes the
-    directory for its own debris either.
-    """
+    if _owns_temp(staging, name):
+        tmp = staging / _STAGING_DB
+        _wal(tmp).unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
     (staging / _STAGING_MARKER).unlink(missing_ok=True)
-    staging.rmdir()
+    try:
+        staging.rmdir()
+    except OSError as exc:
+        # Someone else's file is in it, or another compact removed it first.
+        if exc.errno not in (errno.ENOTEMPTY, errno.EEXIST, errno.ENOENT):
+            raise
 
 
 def _quote_path(path: str) -> str:
@@ -1304,9 +1353,11 @@ class Workspace:
         and only the owner can enter it. The temp is renamed over the
         original from inside a directory beside it, so the final rename never
         crosses a filesystem, and the staging directory is removed after the
-        swap. The rename ends compact's claim on the temp's name and its
-        ``.wal``'s: a file that appears at either afterwards is left alone,
-        in the directory, which then stays too, without its marker.
+        swap. The marker also records whether the temp's name and its
+        ``.wal``'s are compact's: from just before ``ATTACH``, if both are
+        free then, until the rename lands. A file at either name outside
+        that span is left alone by this compact and by any later one, in the
+        directory, which then stays too, without its marker.
         The original is only ever replaced whole: an interruption at any
         point leaves it intact, and at worst a stale staging directory (with
         the temp and the ``.wal`` sidecar a hard kill mid-copy can leave)
@@ -1316,7 +1367,9 @@ class Workspace:
         naming this workspace and only the files a compact puts there.
         Anything else beside the workspace is never removed,
         whatever its name, including the ``<name>.compacting`` file a remora
-        from before #147 used as its temp: delete such debris by hand.
+        from before #147 used as its temp and a staging directory from before
+        #189, whose marker does not record the claim: delete such debris by
+        hand.
 
         A workspace addressed through a symlink is compacted at its
         *resolved* target: the temp lives beside the real file and the swap
@@ -1423,7 +1476,9 @@ class Workspace:
                 cannot be taken (another process, or an ro-mode
                 :class:`Workspace` on this file in this process), if the
                 workspace file's permission bits cannot be carried onto the
-                temp (refused before any row is copied). Also if a stale
+                temp (refused before any row is copied), if something is
+                already at the temp's name or its ``.wal``'s in the new
+                staging directory (it is left there). Also if a stale
                 staging directory of this workspace from an earlier crash
                 cannot be removed, or if the temp's ``.wal`` outlives its
                 detach, so the temp may lack rows; the workspace is unchanged
@@ -1490,13 +1545,9 @@ class Workspace:
         claimed_new_key: _FileKey | None = None
         try:
             # This compact's own staging directory, with a fresh name and a
-            # marker naming the workspace, so nothing it removes can belong
-            # to anyone else; see _make_staging.
+            # marker that names the workspace and records what in it is
+            # compact's; see _make_staging and _owns_temp.
             staging: Path | None = None
-            # The temp, from the moment ATTACH may create it, and its identity
-            # once it is final: what decides whether a failure removes it.
-            own_tmp: Path | None = None
-            tmp_key: _FileKey | None = None
             attached = False
             try:
                 try:
@@ -1507,8 +1558,7 @@ class Workspace:
                     # is left alone.
                     for stale in _own_stale_stagings(target):
                         try:
-                            _remove_temp(stale)
-                            _remove_staging(stale)
+                            _remove_staging(stale, target.name)
                         except OSError as exc:
                             raise WorkspaceError(
                                 f"compact() could not remove {stale}, left by an earlier "
@@ -1523,7 +1573,16 @@ class Workspace:
                     tmp_wal = _wal(tmp)
                     row = con.execute("SELECT current_database()").fetchone()
                     assert row is not None
-                    own_tmp = tmp
+                    # A file already at either name is not compact's: refuse
+                    # before the marker claims them, so no cleanup, now or
+                    # after a kill, takes it for the temp.
+                    for entry in (tmp, tmp_wal):
+                        if os.path.lexists(entry):
+                            raise WorkspaceError(
+                                f"compact() found {entry} already present before it wrote "
+                                "anything there, and left it alone. The workspace is unchanged"
+                            )
+                    _append_claim(staging, _STAGING_CLAIM)
                     con.execute(f"ATTACH '{_quote_path(str(tmp))}' AS compact_dst")
                     attached = True
                     # DuckDB has just created the temp with the umask, which
@@ -1555,7 +1614,7 @@ class Workspace:
                             "rewritten file, so that file may not hold every row; it was "
                             "not swapped in. The workspace is unchanged"
                         )
-                    tmp_key = new_key = _file_key(tmp)
+                    new_key = _file_key(tmp)
                     if new_key != key:
                         # The temp is private to this compact (fresh file, held
                         # exclusive lock on the source), so claiming its identity
@@ -1564,41 +1623,38 @@ class Workspace:
                         # after the swap but before this compact fully ends.
                         _begin_compact(new_key, target)
                         claimed_new_key = new_key
+                    # From here the claim holds only while this very file is
+                    # at the temp's name, so the rename itself ends it.
+                    _append_claim(staging, _seal(os.lstat(tmp)))
                     # The temp is inside a directory beside the target, so the
                     # rename stays on one filesystem and keeps the inode.
                     os.replace(tmp, target)
                 except BaseException:
                     # Clean up while the source connection, and with it the
-                    # exclusive lock, is still held. Only this compact's own
-                    # artifacts are removed: its marked staging directory and,
-                    # unless the swap has landed (an interrupt just after the
-                    # rename), the temp and its .wal. Once it has landed,
-                    # neither name is this compact's any more. Best effort, so
-                    # the error that brought us here is the one that
-                    # propagates; a temp that could not be removed keeps its
-                    # marker, and the next compact removes it.
+                    # exclusive lock, is still held. Only what the marker says
+                    # is this compact's is removed, so an interrupt just after
+                    # the rename takes nothing at the temp's names. Best
+                    # effort, so the error that brought us here is the one
+                    # that propagates; a temp that could not be removed keeps
+                    # its marker, and the next compact removes it.
                     if attached:
                         # So DuckDB writes nothing more into the directory.
                         with suppress(Exception):
                             con.execute("DETACH compact_dst")
                     if staging is not None:
                         with suppress(OSError):
-                            if own_tmp is not None and (
-                                tmp_key is None or not _swap_landed(own_tmp, tmp_key, target)
-                            ):
-                                _remove_temp(staging)
-                            _remove_staging(staging)
+                            _remove_staging(staging, target.name)
                     raise
                 # The temp is the workspace now. What is left is the staging
                 # directory this compact created, holding only its marker. The
-                # rename gave up the temp's name and its .wal's, so a file now
-                # at either is not this compact's and stays. The directory's
-                # name is this compact's alone, so removing it cannot touch
-                # another compact's staging even though a compact in another
-                # process may already have started on the new file. That one
-                # may also find and remove it first, hence best effort.
+                # rename ended the claim on the temp's name and its .wal's, so
+                # a file now at either stays. The directory's name is this
+                # compact's alone, so removing it cannot touch another
+                # compact's staging even though a compact in another process
+                # may already have started on the new file. That one may also
+                # find and remove it first, hence best effort.
                 with suppress(OSError):
-                    _remove_staging(staging)
+                    _remove_staging(staging, target.name)
             finally:
                 con.close()
         finally:

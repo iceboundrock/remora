@@ -363,9 +363,18 @@ staging directory belongs to. The temp is written inside it as `compact.duckdb`,
 and only its owner can enter it. The temp is swapped in from there, and the
 staging directory is removed after the swap. Its name is that compact's alone, so
 removing it cannot touch the staging of another compact that has already started
-on the new file. The rename also ends compact's claim on the temp's name and its
-`.wal`'s: a file that appears at either afterwards is left alone, and so is the
-directory holding it, without its marker.
+on the new file.
+
+The marker also records whether the temp's name and its `.wal`'s are compact's,
+and every cleanup, by the same compact or a later one, goes by that record.
+compact claims both names just before `ATTACH`, after checking that they are
+free; if either is taken it raises `WorkspaceError`. Just before the rename it
+writes the finished temp's inode number and change time into the marker. From
+then on the claim holds only while that very file is at the temp's name, so the
+rename itself ends it, even if compact is killed right after. A file that was at
+either name before the claim, or appears there after the rename, is left alone,
+and so is the directory holding it, without its marker. Between the claim and
+the rename both names are compact's: put nothing in a staging directory.
 
 compact removes only what it can prove is its own. Its own staging directory, on
 failure or success, and its own temp and `.wal` when it fails before the swap.
@@ -379,7 +388,8 @@ program's file or directory, another workspace (even one named like a staging
 directory), or a staging directory with anything extra in it. That includes the
 `<name>.compacting` and `<name>.compacting.wal` an interrupted compact by a
 remora older than #147 left; nothing proves they are compact's, so delete them
-by hand.
+by hand. The same goes for a staging directory left by a remora from before #189,
+whose marker does not record the claim.
 
 | Property | Behaviour |
 | --- | --- |

@@ -22,6 +22,14 @@ from remora.workspace.workspace import Workspace
 duckdb = pytest.importorskip("duckdb")
 
 
+# Which of the names compact gives its temp and the temp's .wal are taken.
+_TEMP_NAMES = [
+    ("compact.duckdb",),
+    ("compact.duckdb.wal",),
+    ("compact.duckdb", "compact.duckdb.wal"),
+]
+
+
 def _stagings(path: Path) -> list[Path]:
     """compact()'s staging directories beside the workspace at ``path`` (#147).
 
@@ -34,7 +42,7 @@ def _stagings(path: Path) -> list[Path]:
         if not p.name.startswith("remora-compact-") or p.is_symlink() or not p.is_dir():
             continue
         with contextlib.suppress(OSError):
-            if (p / "remora-compact").read_bytes() == expected:
+            if (p / "remora-compact").read_bytes().startswith(expected):
                 found.append(p)
     return sorted(found)
 
@@ -49,6 +57,7 @@ def _stale_staging(path: Path) -> Path:
     """Leave what a compact of ``path`` killed mid-copy leaves: its marked
     staging directory, the temp and the temp's ``.wal``."""
     staging = workspace_module._make_staging(path)
+    workspace_module._append_claim(staging, workspace_module._STAGING_CLAIM)
     (staging / "compact.duckdb").write_bytes(b"garbage from an interrupted compact")
     (staging / "compact.duckdb.wal").write_bytes(b"garbage wal")
     return staging
@@ -343,22 +352,22 @@ import sys
 
 import remora.workspace.workspace as workspace_module
 
-real_remove = workspace_module._remove_temp
+real_remove = workspace_module._remove_staging
 state = {"failed": False, "parked": False}
 
 def fail(src, dst):
     state["failed"] = True
     raise OSError("simulated failure to carry permissions")
 
-def remove(staging):
+def remove(staging, name):
     if state["failed"] and not state["parked"]:
         state["parked"] = True
         print("CLEANUP", flush=True)
         sys.stdin.readline()
-    real_remove(staging)
+    real_remove(staging, name)
 
 workspace_module.copy_permissions = fail
-workspace_module._remove_temp = remove
+workspace_module._remove_staging = remove
 
 from remora.workspace import Workspace
 
@@ -604,14 +613,7 @@ class TestCompact:
         assert _snapshot(tmp_path, but=path.name) == before
 
     @pytest.mark.parametrize("outcome", ["success", "interrupt", "interrupt-reswapped"])
-    @pytest.mark.parametrize(
-        "names",
-        [
-            ("compact.duckdb",),
-            ("compact.duckdb.wal",),
-            ("compact.duckdb", "compact.duckdb.wal"),
-        ],
-    )
+    @pytest.mark.parametrize("names", _TEMP_NAMES)
     def test_files_at_the_temp_names_after_the_swap_survive_cleanup(
         self,
         tmp_path: Path,
@@ -700,6 +702,178 @@ class TestCompact:
                 ws.compact()
             monkeypatch.undo()
         assert [p.name for p in tmp_path.iterdir()] == [path.name]
+
+    @pytest.mark.parametrize("fate", ["finishes", "killed"])
+    @pytest.mark.parametrize("names", _TEMP_NAMES)
+    def test_files_at_the_temp_names_survive_a_concurrent_compact(
+        self, tmp_path: Path, names: tuple[str, ...], fate: str
+    ) -> None:
+        # The first compact has swapped but not removed its marker when
+        # another process's compact cleans up stale staging (R2-F1). The
+        # rename alone must have ended the claim, whether the first compact
+        # then finishes or is killed there.
+        path = tmp_path / "ws.duckdb"
+        with Workspace(path, mode="rw") as ws, ws.write() as con:
+            con.execute(
+                "INSERT INTO pkts (frame_number, frame_time) "
+                "VALUES (7, TIMESTAMP '2024-01-01 00:00:00')"
+            )
+        proc = subprocess.Popen(
+            [sys.executable, "-c", _BLOCK_AFTER_SWAP, str(path)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        try:
+            assert proc.stdout is not None
+            assert proc.stdin is not None
+            assert proc.stdout.readline().strip() == "SWAPPED"
+            (staging,) = _stagings(path)
+            for name in names:
+                (staging / name).write_bytes(b"theirs")
+            if fate == "killed":
+                proc.kill()
+                proc.wait(timeout=30)
+            with Workspace(path, mode="rw") as ws:
+                ws.compact()
+                if fate == "finishes":
+                    proc.stdin.write("go\n")
+                    proc.stdin.close()
+                    assert proc.stdout.readline().strip() == "DONE"
+                    assert proc.wait(timeout=60) == 0
+                ws.compact()
+                with ws.read() as con:
+                    rows = con.execute("SELECT frame_number FROM pkts").fetchall()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=30)
+        assert rows == [(7,)]
+        assert {p.name: p.read_bytes() for p in staging.iterdir()} == dict.fromkeys(
+            names, b"theirs"
+        )
+        assert {p.name for p in tmp_path.iterdir()} == {path.name, staging.name}
+
+    @pytest.mark.parametrize("killed", [False, True])
+    @pytest.mark.parametrize("names", _TEMP_NAMES)
+    def test_names_occupied_before_attach_are_refused_and_left_alone(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        names: tuple[str, ...],
+        killed: bool,
+    ) -> None:
+        # compact claims the temp's name and its .wal's only once it has seen
+        # both free, so a file already there is never taken for the temp: not
+        # by the compact that finds it (R2-F2), nor by a later one when the
+        # first was killed before it looked.
+        path = tmp_path / "ws.duckdb"
+        real_make = workspace_module._make_staging
+        made: list[Path] = []
+
+        def occupied(target: Path) -> Path:
+            made.append(real_make(target))
+            for name in names:
+                (made[0] / name).write_bytes(b"theirs")
+            return made[0]
+
+        with Workspace(path, mode="rw") as ws:
+            with ws.write() as con:
+                con.execute(
+                    "INSERT INTO pkts (frame_number, frame_time) "
+                    "VALUES (7, TIMESTAMP '2024-01-01 00:00:00')"
+                )
+            if killed:
+                occupied(path)
+            else:
+                monkeypatch.setattr(workspace_module, "_make_staging", occupied)
+                with pytest.raises(WorkspaceError, match="already present"):
+                    ws.compact()
+                monkeypatch.undo()
+            ws.compact()
+            with ws.read() as con:
+                rows = con.execute("SELECT frame_number FROM pkts").fetchall()
+        assert rows == [(7,)]
+        (staging,) = made
+        assert {p.name: p.read_bytes() for p in staging.iterdir()} == dict.fromkeys(
+            names, b"theirs"
+        )
+        assert {p.name for p in tmp_path.iterdir()} == {path.name, staging.name}
+
+    def test_failed_attach_removes_the_partially_created_temp(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = tmp_path / "ws.duckdb"
+        real_connect = workspace_module._connect
+        partial: list[Path] = []
+
+        class _FailingAttach:
+            def __init__(self, real: Any) -> None:
+                self._real = real
+
+            def execute(self, sql: str, *args: object) -> object:
+                if sql.startswith("ATTACH"):
+                    tmp = _compact_temp(path)
+                    for p in (tmp, tmp.with_name(tmp.name + ".wal")):
+                        p.write_bytes(b"partial")
+                        partial.append(p)
+                    raise OSError("simulated failure inside ATTACH")
+                return self._real.execute(sql, *args)
+
+            def close(self) -> None:
+                self._real.close()
+
+        def connect(path_: str, *, read_only: bool) -> Any:
+            return _FailingAttach(real_connect(path_, read_only=read_only))
+
+        with Workspace(path, mode="rw") as ws:
+            monkeypatch.setattr(workspace_module, "_connect", connect)
+            with pytest.raises(OSError, match="inside ATTACH"):
+                ws.compact()
+            monkeypatch.undo()
+        assert len(partial) == 2
+        assert [p.name for p in tmp_path.iterdir()] == [path.name]
+
+    @pytest.mark.parametrize(
+        ("seal", "owned"),
+        [("whole", True), ("torn", True), ("other-inode", False), ("reused-inode", False)],
+    )
+    def test_sealed_marker_claims_only_the_finished_temp(
+        self, tmp_path: Path, seal: str, owned: bool
+    ) -> None:
+        # What a compact killed around its rename leaves. A torn seal means
+        # the rename never ran, so the names are still claimed; a whole one
+        # claims the recorded file only, not one that got its inode number.
+        path = tmp_path / "ws.duckdb"
+        with Workspace(path, mode="rw"):
+            pass
+        staging = _stale_staging(path)
+        st = os.lstat(staging / "compact.duckdb")
+        ino, ctime = st.st_ino, st.st_ctime_ns
+        line = {
+            "whole": workspace_module._seal(st),
+            "torn": workspace_module._seal(st)[:-4],
+            "other-inode": b"sealed %d %d\n" % (ino + 1, ctime),
+            "reused-inode": b"sealed %d %d\n" % (ino, ctime - 1),
+        }[seal]
+        workspace_module._append_claim(staging, line)
+        with Workspace(path, mode="rw") as ws:
+            ws.compact()
+        assert staging.exists() is not owned
+        if not owned:
+            assert sorted(p.name for p in staging.iterdir()) == [
+                "compact.duckdb",
+                "compact.duckdb.wal",
+            ]
+
+    def test_marker_of_a_name_with_a_newline_claims_nothing_for_its_prefix(
+        self, tmp_path: Path
+    ) -> None:
+        staging = workspace_module._make_staging(tmp_path / "ws\nclaimed")
+        assert not workspace_module._is_own_stale_staging(staging, "ws")
+        assert not workspace_module._owns_temp(staging, "ws")
 
     @pytest.mark.parametrize("occupied", [False, True])
     def test_failed_marker_removes_no_file_at_the_temp_names(
@@ -1251,6 +1425,7 @@ class TestCompact:
                 )
             # Stand in for another process's in-flight compaction.
             staging = workspace_module._make_staging(path)
+            workspace_module._append_claim(staging, workspace_module._STAGING_CLAIM)
             decoy = staging / "compact.duckdb"
             decoy_wal = decoy.with_name(decoy.name + ".wal")
             decoy.write_bytes(sentinel)
