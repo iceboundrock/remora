@@ -136,8 +136,7 @@ def _held_without_delete_sharing(path: Path) -> Iterator[None]:
     workspace's own connect would fail on the CRT handle before compact ever
     reached the swap. DELETE is shared by DuckDB and data access is not
     asked for, so the connect succeeds beside this handle; the missing
-    delete sharing then refuses the rename, as a pre-1.5.0 duckdb's own
-    handle would.
+    delete sharing then refuses the rename, as a scanner's handle would.
     """
     if sys.platform != "win32":
         raise NotImplementedError("Windows share modes only")
@@ -1871,7 +1870,7 @@ class TestCompact:
 
             def refused(src: Path, dst: Path, **kwargs: Any) -> None:
                 # What replace_file raises on Windows for a handle without
-                # delete sharing (duckdb < 1.5.0, a scanner) or a volume
+                # delete sharing (a scanner) or a volume
                 # without POSIX rename semantics; see tests/test_workspace_swap.py.
                 raise WorkspaceError("simulated swap refusal")
 

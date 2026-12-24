@@ -611,15 +611,12 @@ class Query:
         """
         with self._workspace.read() as con:
             plan = self._build(con, arrow=True)
-            result = con.execute(plan.sql, list(plan.params))
-            # duckdb >= 1.4 renamed fetch_arrow_table() to to_arrow_table() and
-            # changed arrow() to return a RecordBatchReader; the old name still
-            # works there but warns. Prefer the new one, fall back for 1.1-1.3.
-            to_arrow_table = getattr(result, "to_arrow_table", None)
             try:
-                table: ArrowTable = (
-                    result.fetch_arrow_table() if to_arrow_table is None else to_arrow_table()
-                )
+                # sql(), not execute(): duckdb 2.x warns that Arrow output on an
+                # execute() result copies the rows twice. sql() refuses a
+                # connection with a half-read result, which _build() rules out
+                # by reading the catalog to the end on this same connection.
+                table: ArrowTable = con.sql(plan.sql, params=list(plan.params)).to_arrow_table()
             except ImportError as exc:
                 raise ImportError(
                     "Query.arrow() builds a pyarrow.Table through duckdb, which needs "

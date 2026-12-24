@@ -99,7 +99,7 @@ class TestMultiValueComparisons:
 
     def test_ordered_operator_is_an_any_occurrence_filter(self) -> None:
         result = compile_sql(PORT > 1024)
-        assert result.sql == 'len(list_filter("tcp_port", x -> x > ?)) > 0'
+        assert result.sql == 'len(list_filter("tcp_port", lambda x: x > ?)) > 0'
         assert result.params == (1024,)
 
 
@@ -176,7 +176,7 @@ class TestMembership:
 
     def test_range_on_a_multi_field_is_an_any_occurrence_between(self) -> None:
         result = compile_sql(PORT.in_([range(8000, 8081)]))
-        assert result.sql == 'len(list_filter("tcp_port", x -> x BETWEEN ? AND ?)) > 0'
+        assert result.sql == 'len(list_filter("tcp_port", lambda x: x BETWEEN ? AND ?)) > 0'
         assert result.params == (8000, 8080)
 
     def test_inverted_range_raises(self) -> None:
@@ -223,7 +223,7 @@ class TestContains:
 
     def test_multi_string_contains_is_any_occurrence(self) -> None:
         result = compile_sql(QNAME.contains("example"))
-        assert result.sql == 'len(list_filter("dns_qry_name", x -> contains(x, ?))) > 0'
+        assert result.sql == 'len(list_filter("dns_qry_name", lambda x: contains(x, ?))) > 0'
         assert result.params == ("example",)
 
     def test_bytes_field_is_unsupported(self) -> None:
@@ -324,7 +324,7 @@ class TestNaN:
 
     def test_multi_ordered_comparison_guards_inside_the_lambda(self) -> None:
         result = compile_sql(DVALS > 0.5)
-        assert result.sql == 'len(list_filter("x_values", x -> x > ? AND NOT isnan(x))) > 0'
+        assert result.sql == 'len(list_filter("x_values", lambda x: x > ? AND NOT isnan(x))) > 0'
         assert result.params == (0.5,)
 
     def test_membership_nan_element_contributes_a_false_term(self) -> None:
@@ -581,7 +581,9 @@ class TestMatches:
 
     def test_multi_matches_is_an_any_occurrence_filter(self) -> None:
         result = compile_sql(QNAME.matches("^alpha"))
-        assert result.sql.startswith('len(list_filter("dns_qry_name", x -> CASE WHEN strlen(x)')
+        assert result.sql.startswith(
+            'len(list_filter("dns_qry_name", lambda x: CASE WHEN strlen(x)'
+        )
         assert result.sql.endswith("regexp_matches(x, ?, 'i') END)) > 0")
         assert result.params == ("^alpha",)
 

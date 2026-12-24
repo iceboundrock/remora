@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -11,11 +12,6 @@ import pytest
 import remora.codegen.fingerprint as fingerprint_module
 from remora.codegen.cli import main
 from remora.codegen.fingerprint import parse_header
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 # A stand-in for $TSHARK in tests that monkeypatch every tshark call: find_tshark
 # only checks that the path is an existing file, and nothing ever runs it. The

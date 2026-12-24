@@ -33,11 +33,6 @@ from remora.codegen.fingerprint import (
 )
 from remora.codegen.parse import ParseWarning
 
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
-
 # A stand-in for $TSHARK in tests that monkeypatch every tshark call: find_tshark
 # only checks that the path is an existing file, and nothing ever runs it. The
 # interpreter is such a file on every platform, unlike /usr/bin/true (#129).
@@ -1055,21 +1050,6 @@ class TestMainMultiDest:
         captured = capsys.readouterr()
         assert "wlan.py" in captured.err
         assert "# stale" in captured.err
-
-
-def test_pyproject_declares_tomli_as_a_runtime_dependency() -> None:
-    """On py3.10 ``import remora.codegen`` pulls in tomli, so it cannot be dev-only.
-
-    A dev-group-only tomli means ``pip install remora`` on 3.10 raises
-    ModuleNotFoundError from :mod:`remora.codegen.fingerprint`.
-    """
-    pyproject = Path(__file__).parent.parent / "pyproject.toml"
-    with pyproject.open("rb") as handle:
-        data = tomllib.load(handle)
-    dependencies = data["project"]["dependencies"]
-    tomli_requirements = [dep for dep in dependencies if dep.startswith("tomli")]
-    assert tomli_requirements, f"[project] dependencies must require tomli: {dependencies!r}"
-    assert all("python_version < '3.11'" in dep for dep in tomli_requirements), tomli_requirements
 
 
 def test_codegen_package_is_runnable_as_a_module() -> None:

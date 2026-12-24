@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "remora-telecom"
 version = "0.1.0"
 description = "Telecom-protocol tables for remora (gtp, diameter, …)"
-requires-python = ">=3.10"
+requires-python = ">=3.13"
 authors = [{ name = "Ruoshi Li", email = "iceboundrock@gmail.com" }]
 dependencies = ["remora==0.1.0"]
 

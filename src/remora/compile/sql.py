@@ -33,8 +33,8 @@ Rendering rules
 - ``Comparison(EQ, field, literal)`` on a **multi** column ->
   ``list_contains("col", ?)``: any-occurrence semantics, matching Wireshark's
   multi-value ``==`` and the predicate backend's ``any()``.
-- Ordered comparisons on a multi column -> ``len(list_filter("col", x -> x <op>
-  ?)) > 0``, the same any-occurrence rule spelled out for a list.
+- Ordered comparisons on a multi column -> ``len(list_filter("col", lambda x: x
+  <op> ?)) > 0``, the same any-occurrence rule spelled out for a list.
 - ``>`` / ``>=`` on a **float** column additionally carry a ``NOT isnan(...)``
   guard, and a ``NaN`` literal anywhere compiles to ``FALSE`` (see the
   IEEE-754 section).
@@ -42,13 +42,13 @@ Rendering rules
   (multi).
 - ``Membership(field, values)`` -> the ``OR`` of one term per element; a
   :class:`~remora.expr.ValueRange` element becomes ``"col" BETWEEN ? AND ?``
-  (multi: ``len(list_filter("col", x -> x BETWEEN ? AND ?)) > 0``). Subnet
+  (multi: ``len(list_filter("col", lambda x: x BETWEEN ? AND ?)) > 0``). Subnet
   membership is exactly this shape over the integer address columns
   (``FT_IPv4`` -> ``UINTEGER``, ``FT_IPv6`` -> ``UHUGEINT``), which is why #26
   stores addresses as integers: a range over an ordered column is what DuckDB's
   zone maps can skip row groups on.
 - ``Contains(field, needle)`` -> ``contains("col", ?)`` on ``VARCHAR`` columns
-  (multi: ``len(list_filter("col", x -> contains(x, ?))) > 0``).
+  (multi: ``len(list_filter("col", lambda x: contains(x, ?))) > 0``).
 - ``Matches(field, pattern)`` -> ``regexp_matches("col", ?, 'i')`` wrapped in the
   portable-text guard below (multi: the same guarded test inside the
   any-occurrence ``list_filter``). String fields only; a non-string field is a
@@ -139,7 +139,7 @@ Python semantics — the predicate backend is the reference:
   every row, absent ones included — exactly the predicate backend's ``not False``.
 - **A stored NaN is excluded from ``>`` and ``>=``** by a ``NOT isnan(...)``
   guard on float columns: scalar ``("col" > ? AND NOT isnan("col"))``, multi
-  ``x -> x > ? AND NOT isnan(x)``. Which ftypes those are is read from #26's
+  ``lambda x: x > ? AND NOT isnan(x)``. Which ftypes those are is read from #26's
   :data:`remora.workspace.types.COLUMN_TYPES` — every ftype whose column is
   ``DOUBLE`` — rather than from the Python type
   :mod:`remora.values` parses into, because ``isnan()`` runs on the column.
@@ -642,7 +642,7 @@ def _needs_nan_guard(ftype: str, op: CompareOp) -> bool:
 
 def _any_occurrence(column: str, condition: str) -> str:
     """Wrap a per-element condition as an any-occurrence test over a LIST column."""
-    return f"len(list_filter({column}, {_LAMBDA_VAR} -> {condition})) > 0"
+    return f"len(list_filter({column}, lambda {_LAMBDA_VAR}: {condition})) > 0"
 
 
 def _null_safe(sql: str, negated: bool) -> str:

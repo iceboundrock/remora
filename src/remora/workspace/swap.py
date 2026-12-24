@@ -9,9 +9,9 @@ file is legal, and the superseded inode lives on, unnamed, until its last
 descriptor closes.
 
 Windows needs two things for the same effect. Every handle on the file
-being replaced must have been opened with ``FILE_SHARE_DELETE``, which
-DuckDB does from 1.5.0 on (duckdb/duckdb#19782) and did not before. And the
-rename must ask for *POSIX semantics*: the legacy ``MoveFileExW`` behind
+being replaced must have been opened with ``FILE_SHARE_DELETE``, as DuckDB
+opens its database (duckdb/duckdb#19782). And the rename must ask for
+*POSIX semantics*: the legacy ``MoveFileExW`` behind
 ``os.replace`` refuses to replace a file that has any open handle at all,
 while ``SetFileInformationByHandle(FileRenameInfoEx)`` with
 ``FILE_RENAME_FLAG_POSIX_SEMANTICS`` (Windows 10 1607 / Server 2016 and
@@ -115,10 +115,9 @@ def explain_rename_error(winerror: int | None, dst: Path) -> str | None:
     """Return the :class:`WorkspaceError` message for a classified swap refusal.
 
     ``ERROR_SHARING_VIOLATION`` means a handle on ``dst`` was opened without
-    delete sharing: a DuckDB older than 1.5.0, or a scanner that has the file
-    for a moment. ``ERROR_INVALID_PARAMETER`` and ``ERROR_NOT_SUPPORTED``
-    mean this Windows or volume cannot perform a
-    POSIX-semantics rename at all. Both leave the workspace unchanged, and
+    delete sharing, such as a scanner that has the file for a moment.
+    ``ERROR_INVALID_PARAMETER`` and ``ERROR_NOT_SUPPORTED`` mean this Windows
+    or volume cannot perform a POSIX-semantics rename at all. Both leave the workspace unchanged, and
     the message says so. Any other code — including ``None`` — returns
     ``None``, and the caller re-raises the original error. In particular,
     ``ERROR_ACCESS_DENIED`` (5) does not establish a sharing conflict: it can
@@ -132,10 +131,9 @@ def explain_rename_error(winerror: int | None, dst: Path) -> str | None:
     if winerror == _ERROR_SHARING_VIOLATION:
         return (
             f"compact() could not swap the rewritten file over {dst}: the file is held "
-            f"open by a handle without delete sharing (Windows error {winerror}). DuckDB "
-            "opens its database with delete sharing only from 1.5.0 on, and an antivirus "
-            "or indexer scan can hold a file briefly. The workspace is unchanged; retry, "
-            "or upgrade duckdb"
+            f"open by a handle without delete sharing (Windows error {winerror}). An "
+            "antivirus or indexer scan can hold a file briefly. The workspace is "
+            "unchanged; retry"
         )
     if winerror in (_ERROR_NOT_SUPPORTED, _ERROR_INVALID_PARAMETER):
         return (
@@ -348,7 +346,7 @@ def replace_file(
 
     ``os.replace`` everywhere but Windows. On Windows a POSIX-semantics
     rename, which succeeds while ``dst`` is open provided every handle on it
-    has delete sharing — true of DuckDB 1.5.0 and later. ``dst`` is replaced
+    has delete sharing, as DuckDB's own does. ``dst`` is replaced
     whole or not at all; on failure both files are as they were.
 
     This primitive is intended for compact's freshly created regular temp
@@ -368,8 +366,8 @@ def replace_file(
         SourceReplacedError: With ``verify``, when nothing is at ``src`` or
             ``verify`` refuses what is; nothing was renamed.
         WorkspaceError: On Windows, when ``dst`` is held by a handle without
-            delete sharing (a DuckDB older than 1.5.0, or a scanner that has
-            the file for a moment), or when this Windows or volume cannot
+            delete sharing (such as a scanner that has the file for a
+            moment), or when this Windows or volume cannot
             perform a POSIX-semantics rename. See :func:`explain_rename_error`.
         OSError: On Windows, when ``src`` cannot be opened for the rename:
             the error as the system reported it, naming ``src``, unclassified,

@@ -233,7 +233,7 @@ class TestBackfilledNullMultiColumn:
 
 
 class TestMultiOrderedComparisonAgainstRealDuckDB:
-    """``len(list_filter(col, x -> x <op> ?)) > 0``, executed (issue #89).
+    """``len(list_filter(col, lambda x: x <op> ?)) > 0``, executed (issue #89).
 
     The float version is covered by ``TestNaNAgainstRealDuckDB``, where the
     ``NOT isnan(x)`` guard is the point. This is the *unguarded* shape — an
@@ -342,7 +342,7 @@ class TestMultiOrderedComparisonAgainstRealDuckDB:
         # about, so the coalesce above is visibly load-bearing on this shape
         # too — presence is not the only place it matters.
         rows = back_filled.execute(
-            'SELECT frame_number, len(list_filter("tcp_port", x -> x > 100)) > 0 '
+            'SELECT frame_number, len(list_filter("tcp_port", lambda x: x > 100)) > 0 '
             "FROM main.pkts ORDER BY frame_number"
         ).fetchall()
         assert [(int(number), flag) for number, flag in rows] == [

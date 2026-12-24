@@ -50,6 +50,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,11 +58,6 @@ from pathlib import Path
 from remora import __version__
 from remora.codegen.emit import EmitWarning, emit_extras_map, emit_protocol
 from remora.codegen.parse import FieldDictionary, ParseWarning, parse_fields_dump
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 GENERATOR = f"remora {__version__}"
 

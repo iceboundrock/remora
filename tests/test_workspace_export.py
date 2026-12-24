@@ -309,7 +309,7 @@ class TestDestinationGuard:
         db_inode = os.stat(ws_path).st_ino
         # On Windows too the rename replaces the planted name although the ro
         # Workspace holds the database open through its other name: duckdb
-        # >= 1.5.0 opens it with FILE_SHARE_DELETE (src/remora/workspace/AGENTS.md).
+        # opens it with FILE_SHARE_DELETE (src/remora/workspace/AGENTS.md).
         with Workspace(ws_path) as ws:
             ws.export_parquet("pkts", out)
         assert os.stat(out).st_ino != db_inode
