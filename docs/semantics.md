@@ -254,14 +254,14 @@ So unescaping is **gated on the tshark version**, and only unescaping is:
 | control bytes recovered in `-T fields` | no — text stays escaped | yes |
 | pushdown / fields / ek row sets agree | only where nothing was escaped | always |
 
-Below 4.4 the reader returns tshark's text unchanged, which is exactly the
-pre-#74 behavior: the divergence remains, documented, instead of becoming
-corruption. `escaping_is_reversible()` decides, an unknown or unparseable
-version counts as old, and 4.3.x — a development series between the two
-measured releases — is treated as old for the same reason. `-T ek` is correct
-on every version and needs no gate. Ubuntu 24.04 LTS ships 4.2.2, so this is
-the common case, not a corner: **control-character fidelity in `-T fields`
-requires tshark >= 4.4.**
+These older builds are historical measurements. Capture and materialization
+reject known versions below 4.6.0 before dissection (#156). Debian 4.4.19
+rejects infinite float literals, so it cannot run the same pushed filters.
+Infinity stays pushable and NaN still falls back to Python in Capture.
+If the best-effort Capture probe fails, fields mode conservatively leaves
+escapes intact. An explicit `tshark_version` skips probing, and one that is not
+a version (`"unknown"`, `"v4.6.0"`) is a `ValueError` rather than being treated
+as a failed probe.
 
 That table is also why the reader's framing bytes are what they are — and
 unlike unescaping, **framing is fixed on every version**, because both choices
@@ -671,14 +671,12 @@ Migration follows #69's precedent for GUIDs:
   is why rendering it is not self-protecting and refusal is the fix. What
   tshark does with it *afterwards* is ftype- and version-dependent, and that
   instability is itself the argument against a dfilter-native rendering: on a
-  float field a current tshark release rejects ordered comparisons against it
-  while Ubuntu noble's stock build — what CI's `checks` leg installs — accepts
-  them and matches nothing; on a relative-time field the current release orders
-  `nan` below every value, so `frame.time_delta > nan` selects every frame
-  carrying the field where Python selects none, while the stock build rejects
-  that filter outright. (Measured on 4.6.8 and 4.2.2 respectively; the builds
-  are named rather than the versions because the apt one moves with the runner
-  image, while the assertions below are build-agnostic by construction.)
+  float field tshark 4.6.8 rejects ordered comparisons against it while 4.2.2
+  accepts them and matches nothing; on a relative-time field 4.6.8 orders `nan`
+  below every value, so `frame.time_delta > nan` selects every frame carrying
+  the field where Python selects none, while 4.2.2 rejects that filter outright.
+  (4.2.2 is a historical measurement: it is below the supported minimum and CI
+  no longer runs it. The assertions below are build-agnostic by construction.)
   `inf`/`-inf` are pushed down unchanged everywhere, since all three engines
   order them identically. Enforced by
   `tests/test_dfilter.py::TestNaNLiterals` and the four
@@ -691,7 +689,7 @@ Migration follows #69's precedent for GUIDs:
   regresses.
   `tests/test_dfilter_validation.py::TestNaNIsARecognizedDfilterLiteral`/
   `TestInfinityIsPushedDownUnchanged` add a live-binary check, but assert only
-  what holds on **both** tested builds: that `nan` lexes where `nam`/`nan5`/`zzz`
+  what holds on **both** measured builds: that `nan` lexes where `nam`/`nan5`/`zzz`
   do not, that an ordered NaN comparison is never accepted-and-matching, and
   that infinities are accepted. The per-build divergences above are *recorded*
   in those test docstrings rather than asserted — one build's behavior is
@@ -705,12 +703,14 @@ Migration follows #69's precedent for GUIDs:
   with the wrong meaning. The refusal names the column type the query would have
   run against, `BLOB[]` included. `FT_EUI64` columns are `BLOB` since #69, so it
   covers them too. The pcap path runs it.
-- **Control bytes in `-T fields` values on tshark < 4.4** stay escaped: that
-  build's escaping is not invertible (see above), so the reader refuses to
-  guess and the fields-mode residual keeps diverging from the pushdown and ek
-  paths for any value tshark escaped. Loud in the sense that matters — the
-  behavior is version-determined and pinned by tests on both sides, not
-  data-dependent. Fixed by installing tshark >= 4.4.
+- **Control bytes in `-T fields` values when Capture's version probe fails**
+  stay escaped. Every supported tshark escapes invertibly, and a known version
+  below 4.6.0 is rejected before dissection, so this is the one case left: the
+  probe is best-effort, and a binary that dissects but does not answer
+  `--version` leaves the reader unable to tell whether unescaping is safe (see
+  above). It does not guess, so the fields-mode residual diverges from the
+  pushdown and ek paths for any value tshark escaped. Passing `tshark_version`
+  explicitly avoids it. Materialization is not affected: its own probe raises.
 - **A field value containing `0x1e`** forks into two occurrences in `-T fields`
   mode. tshark escapes the joined string, so what comes back is a function of
   the join alone and the boundaries are unrecoverable for *any* choice of

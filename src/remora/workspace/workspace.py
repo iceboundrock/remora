@@ -1167,13 +1167,16 @@ class Workspace:
                 propagates as itself. That asymmetry lives in the M1 reader
                 and is stated here rather than papered over; unifying it is
                 tracked as a follow-up.
-            TsharkError: If the run exits non-zero
+            TsharkError: If the binary's version, probed or passed, is below
+                the supported minimum, which is refused before anything is
+                dissected or written. Also if the run exits non-zero
                 (:class:`remora.reader.process.TsharkError`, raised at end of
                 stream). The transaction rolls back, so a partial run leaves
                 the workspace as it was.
-            ValueError: If ``batch_size`` is below 1, if a capture path or
-                argv element cannot be stored, or if a field declared
-                scalar occurs more than once in one packet.
+            ValueError: If ``batch_size`` is below 1, if ``tshark_version``
+                is not a version, if a capture path or argv element cannot be
+                stored, or if a field declared scalar occurs more than once
+                in one packet.
             OSError: If ``pcap`` cannot be read for its fingerprint.
         """
         # write() first, so ro mode is refused before a subprocess is spawned.

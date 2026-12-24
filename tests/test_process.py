@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 from collections.abc import Generator
 
 import pytest
 
-from remora.reader.process import TSHARK_TZ, TsharkError, TsharkNotFoundError, TsharkProcess
+from remora.reader.fields_reader import escaping_is_reversible
+from remora.reader.process import (
+    TSHARK_TZ,
+    TsharkError,
+    TsharkNotFoundError,
+    TsharkProcess,
+    require_supported_tshark,
+)
 
 
 def _fake_child(code: str) -> list[str]:
@@ -130,3 +138,33 @@ def test_child_runs_with_tz_pinned_to_utc(monkeypatch: pytest.MonkeyPatch) -> No
         assert list(proc) == [TSHARK_TZ, "kept"]
     # The caller's own environment is left alone.
     assert os.environ["TZ"] == "America/Denver"
+
+
+class TestSupportedVersionGate:
+    """The 4.6.0 minimum (#156), over every shape a version string arrives in."""
+
+    @pytest.mark.parametrize(
+        "version", ["4.6.0", "4.6", "4.6.10", "4.10.0", "5.0.0", "5", "4.6.0rc1", "4.6.0.1"]
+    )
+    def test_a_supported_version_passes_and_unescapes(self, version: str) -> None:
+        """Passing the gate must never leave ``-T fields`` unescaping switched off."""
+        require_supported_tshark(version)
+        assert escaping_is_reversible(version) is True
+
+    @pytest.mark.parametrize("version", ["4.5.99", "4.4.19", "4.2.2", "3.6.2", "4", "3"])
+    def test_an_older_version_is_refused_naming_both(self, version: str) -> None:
+        with pytest.raises(TsharkError, match=rf"4\.6\.0 or newer, found {re.escape(version)}\."):
+            require_supported_tshark(version)
+
+    @pytest.mark.parametrize(
+        "version",
+        ["", "unknown", "v4.4.19", "v4.6.0", " 4.4.19", " 4.6.0", "4.6rc1", "4.x", "4.", "-5.0"],
+    )
+    def test_a_string_that_is_not_a_version_is_refused(self, version: str) -> None:
+        """Only a caller can supply one, so it is an error and not a failed probe."""
+        with pytest.raises(ValueError, match=re.escape(repr(version))):
+            require_supported_tshark(version)
+        assert escaping_is_reversible(version) is False
+
+    def test_a_failed_probe_passes(self) -> None:
+        require_supported_tshark(None)

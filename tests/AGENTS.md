@@ -12,7 +12,7 @@ The root `AGENTS.md` has the commands and the five-part CI gate. Tests that free
 
 ## CI legs
 
-- CI's `checks` job installs Ubuntu 24.04's stock tshark (4.2.2), not the codegen pin. Behavior asserted against a live binary must hold on both, so measure on 4.2.2 first.
+- CI's `checks` job uses the Wireshark stable PPA on Ubuntu 24.04. Live tests require TShark 4.6.0 or newer.
 - The `windows` CI job runs `mypy --strict src tests` and `pytest -m "not integration"` on `windows-latest`, and its sibling `windows-tshark` runs `pytest -m integration` there against chocolatey's current Wireshark (#130). Tests that write a file another step reads back pass `encoding="utf-8"`, and so does anything that decodes a subprocess's output, since Windows defaults to the locale codec. A fake tshark must be a path that exists on every OS (`sys.executable`), not `/usr/bin/true` (#129).
 
 ## Workspace integration suites (`integration/workspace/`)

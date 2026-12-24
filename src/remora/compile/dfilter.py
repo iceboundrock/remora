@@ -44,7 +44,7 @@ GUIDs and EUI-64s (issue #69)
 -----------------------------
 Two shapes on these ftypes are refused with :class:`UnsupportedExprError`, so
 the planner evaluates them in Python. Each is a case where tshark's answer
-depends on its version, measured on 4.2.2 (Ubuntu 24.04, CI's ``checks`` leg)
+depends on its version, measured on 4.2.2 (the Ubuntu 24.04 package)
 and 4.6.9:
 
 - **Ordered comparisons and ranges on ``FT_GUID``.** 4.6.9 orders GUIDs by

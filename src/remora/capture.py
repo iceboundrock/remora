@@ -65,7 +65,7 @@ from remora.fields import FieldRef, Packet
 from remora.planner import Plan, QueryTerm, make_plan
 from remora.reader.ek_reader import EkReader, ek_argv
 from remora.reader.fields_reader import FieldsReader, escaping_is_reversible, fields_argv
-from remora.reader.process import TsharkProcess, probe_tshark_version
+from remora.reader.process import TsharkProcess, probe_tshark_version, require_supported_tshark
 
 __all__ = ["Capture", "CaptureFilter"]
 
@@ -126,7 +126,7 @@ class Capture:
     "Immutable" is about the *query*: the terms, the path and the binary
     never change after construction. The one mutable field is a memo —
     :meth:`_resolved_tshark_version` caches the `tshark --version` probe on
-    first fields-mode use, so a `Capture` reused across loops probes once
+    first iteration, so a `Capture` reused across loops probes once
     rather than per iteration. It is unobservable through the public API (the
     probe is deterministic for a given binary, and an explicit
     ``tshark_version=`` skips it entirely), which is why it does not make the
@@ -151,10 +151,11 @@ class Capture:
         self._tshark = _resolve_tshark(tshark)
         self._terms: tuple[CaptureFilter, ...] = ()
         self._select: tuple[FieldRef[Any], ...] = ()
-        # Only consulted in fields mode, to decide whether tshark's value
+        # Checked against the supported minimum on every iteration, in both
+        # modes; fields mode also reads it to decide whether tshark's value
         # escaping can be inverted (see fields_reader's module docstring).
         # Passing it explicitly skips the probe; leaving it None probes once,
-        # lazily, and only if a fields-mode plan actually runs.
+        # lazily, on first iteration.
         self._tshark_version = tshark_version
         self._version_known = tshark_version is not None
 
@@ -247,6 +248,8 @@ class Capture:
 
     def __iter__(self) -> Iterator[Packet]:
         plan = self.plan()
+        version = self._resolved_tshark_version()
+        require_supported_tshark(version)
         process = TsharkProcess(_build_argv(self._tshark, self._path, plan))
         try:
             reader: Iterator[Packet]
@@ -256,7 +259,7 @@ class Capture:
                     FieldsReader(
                         process,
                         plan.projection,
-                        unescape_values=escaping_is_reversible(self._resolved_tshark_version()),
+                        unescape_values=escaping_is_reversible(version),
                     )
                 )
             else:

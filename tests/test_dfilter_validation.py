@@ -23,8 +23,7 @@ Three parts:
    ``inf``/``-inf`` are accepted and pushed down unchanged.
 
    These assertions are deliberately written to hold on **every** tshark the
-   project is tested against, not just the newest. CI's ``checks`` job installs
-   Ubuntu's stock build (4.2.2), which differs from a current release (4.6.8)
+   project is tested against, not just the newest. Historical builds 4.2.2 and 4.6.8 differ
    on exactly this subject: 4.6.8 rejects an ordered NaN comparison outright
    while 4.2.2 accepts it, and 4.6.8 accepts ``nan``/``inf`` on a *time* field
    where 4.2.2 rejects them as "not a valid time". Anything measured on one
@@ -362,10 +361,10 @@ class TestNaNIsARecognizedDfilterLiteral:
     ``tests/test_dfilter.py::TestNaNLiterals``, not here — this file measures
     the binary, that one measures the compiler.
 
-    Everything asserted below is measured on **both** tshark versions this
-    project is tested against — CI's apt build (4.2.2) and a current release
-    (4.6.8) — and only on a **float** ftype, which is the only kind of field a
-    float literal can reach (``test_float_literals_only_reach_float_ftypes``).
+    Everything asserted below was measured on **both** 4.2.2 (since dropped
+    from the supported range) and 4.6.8, and only on a **float** ftype, which
+    is the only kind of field a float literal can reach
+    (``test_float_literals_only_reach_float_ftypes``).
 
     Two observations are deliberately recorded here rather than asserted,
     because they are version-specific trivia and not a remora contract:

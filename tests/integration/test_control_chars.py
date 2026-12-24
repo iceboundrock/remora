@@ -21,15 +21,14 @@ against whatever tshark is on PATH. A build that escapes differently fails
 loudly here instead of silently forking row sets.
 
 **The escaping is version-dependent, so this suite is too.** tshark only
-doubles a literal backslash from 4.4; on 4.2.2 (Ubuntu noble's stock build,
-and what CI's ``checks`` job installs) it does not, which makes the escaping
-non-invertible there — see :mod:`remora.reader.fields_reader`. The reader
-gates unescaping on that, so the three row sets agree only on >= 4.4. Below
-it the fields path still diverges for any value tshark escaped, and this
-suite asserts *that* rather than skipping: the pre-4.4 behavior is a
-documented contract too, and a silent skip would let a regression through.
-Framing, by contrast, is fixed on every version and is asserted
-unconditionally.
+doubles a literal backslash from 4.4; on 4.2.2 (Ubuntu noble's stock build) it
+does not, which makes the escaping non-invertible there — see
+:mod:`remora.reader.fields_reader`. The reader gates unescaping on that, so the
+three row sets agree only on >= 4.4. Below it the fields path still diverges
+for any value tshark escaped, and this suite asserts *that* rather than
+skipping: the pre-4.4 behavior is a documented contract too, and a silent skip
+would let a regression through. Framing, by contrast, is fixed on every version
+and is asserted unconditionally.
 """
 
 from __future__ import annotations

@@ -37,23 +37,31 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import subprocess
 import threading
 from collections import deque
 from collections.abc import Iterator, Sequence
+from typing import Final
 
 __all__ = [
+    "MIN_TSHARK_VERSION",
     "TSHARK_TZ",
     "TsharkError",
     "TsharkNotFoundError",
     "TsharkProcess",
+    "parse_major_minor",
     "probe_tshark_version",
+    "require_supported_tshark",
 ]
 
 #: The ``TZ`` every spawned tshark runs under (see the module docstring). A
 #: POSIX zone string rather than a zone name, so it needs no tzdata: a minimal
 #: container without ``/usr/share/zoneinfo`` still resolves it to UTC.
 TSHARK_TZ = "UTC0"
+
+#: Oldest ``(major, minor)`` tshark release Remora runs (issue #156).
+MIN_TSHARK_VERSION: Final = (4, 6)
 
 #: Number of trailing stderr lines retained for diagnostics.
 _STDERR_TAIL_LINES = 256
@@ -83,11 +91,12 @@ def probe_tshark_version(tshark: str) -> str | None:
     This deliberately never raises, which is what separates it from
     :func:`remora.workspace.materialize.detect_tshark_version`: that one is a
     cache-key component and must fail loudly about which binary produced a
-    materialization, whereas this one only picks a *conservative default* for
-    :func:`remora.reader.fields_reader.escaping_is_reversible`, where "cannot
-    tell" and "too old to trust" want exactly the same answer. A binary that
-    is genuinely missing or broken surfaces a moment later from the real run,
-    with a better message than a version probe could give.
+    materialization, whereas ``Capture`` can carry on without an answer.
+    ``None`` passes :func:`require_supported_tshark` and makes
+    :func:`remora.reader.fields_reader.escaping_is_reversible` leave escapes
+    intact. A binary that is genuinely missing or broken surfaces a moment
+    later from the real run, with a better message than a version probe could
+    give.
 
     It uses :func:`subprocess.run` directly rather than :class:`TsharkProcess`
     even though both live here, because the two want opposite things.
@@ -130,7 +139,47 @@ def probe_tshark_version(tshark: str) -> str | None:
 
 
 class TsharkError(RuntimeError):
-    """tshark exited nonzero; message includes the tail of captured stderr."""
+    """tshark cannot serve the run.
+
+    Either it exited nonzero, and the message includes the tail of captured
+    stderr, or its version is below :data:`MIN_TSHARK_VERSION` and
+    :func:`require_supported_tshark` refused it before anything was dissected.
+    """
+
+
+def parse_major_minor(version: str) -> tuple[int, int]:
+    """The ``(major, minor)`` of a tshark version string; ``ValueError`` if unreadable.
+
+    The one reading of a version string that every version gate shares, so no
+    two of them can disagree about what a string means. Only the first two
+    dot-separated components count, and both must be plain digits: ``4.6``,
+    ``4.6.0rc1`` and ``4.6.0.1`` are all 4.6, a bare ``4`` is 4.0, and
+    ``v4.6.0``, ``" 4.6.0"`` and ``4.6rc1`` are refused.
+    """
+    parts = version.split(".")[:2]
+    if not all(re.fullmatch(r"[0-9]+", part) for part in parts):
+        raise ValueError(f"unrecognizable tshark version {version!r}: expected X.Y.Z, e.g. '4.6.0'")
+    return int(parts[0]), int(parts[1]) if len(parts) > 1 else 0
+
+
+def require_supported_tshark(version: str | None) -> None:
+    """Refuse a tshark below :data:`MIN_TSHARK_VERSION`.
+
+    ``None`` means :func:`probe_tshark_version` could not tell, and passes: the
+    run itself reports a missing or broken binary better than this could.
+
+    Raises:
+        TsharkError: If *version* is older than the minimum.
+        ValueError: If *version* is not a version. Neither probe returns such
+            a string, so it came from an explicit ``tshark_version=``.
+    """
+    if version is None:
+        return
+    if parse_major_minor(version) < MIN_TSHARK_VERSION:
+        raise TsharkError(
+            f"Remora requires TShark 4.6.0 or newer, found {version}. "
+            "Upgrade TShark or set TSHARK to a supported executable."
+        )
 
 
 class TsharkNotFoundError(TsharkError):

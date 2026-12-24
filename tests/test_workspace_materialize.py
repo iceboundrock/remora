@@ -383,6 +383,58 @@ class TestDetectTsharkVersion:
 class TestWorkspaceMethod:
     """``Workspace.materialize``: one transaction, one lock, promptly released."""
 
+    def test_old_tshark_rejected(self, tmp_path: Path) -> None:
+        ws_path = tmp_path / "ws.duckdb"
+        runner = FakeRunner(ROWS)
+        with (
+            Workspace(ws_path, mode="rw") as ws,
+            pytest.raises(TsharkError, match=r"4\.6\.0.*4\.5\.99"),
+        ):
+            ws.materialize(make_pcap(tmp_path), [IP_SRC], tshark_version="4.5.99", runner=runner)
+        assert runner.argv is None
+        assert_untouched(ws_path)
+
+    def test_detected_old_tshark_rejected(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        ws_path = tmp_path / "ws.duckdb"
+        runner = FakeRunner(ROWS)
+        monkeypatch.setattr(
+            "remora.workspace.workspace.detect_tshark_version", lambda tshark: "4.4.19"
+        )
+        with (
+            Workspace(ws_path, mode="rw") as ws,
+            pytest.raises(TsharkError, match=r"4\.6\.0.*4\.4\.19"),
+        ):
+            ws.materialize(make_pcap(tmp_path), [IP_SRC], runner=runner)
+        assert runner.argv is None
+        assert_untouched(ws_path)
+
+    @pytest.mark.parametrize("version", ["", "unknown", "v4.6.0"])
+    def test_unreadable_explicit_version_rejected(self, tmp_path: Path, version: str) -> None:
+        # Accepted, it would be stored as a cache-key component and switch
+        # unescaping off for every value written.
+        ws_path = tmp_path / "ws.duckdb"
+        runner = FakeRunner(ROWS)
+        with (
+            Workspace(ws_path, mode="rw") as ws,
+            pytest.raises(ValueError, match="unrecognizable tshark version"),
+        ):
+            ws.materialize(make_pcap(tmp_path), [IP_SRC], tshark_version=version, runner=runner)
+        assert runner.argv is None
+        assert_untouched(ws_path)
+
+    def test_oldest_supported_tshark_materializes(self, tmp_path: Path) -> None:
+        with Workspace(tmp_path / "ws.duckdb", mode="rw") as ws:
+            result = ws.materialize(
+                make_pcap(tmp_path),
+                [IP_SRC, TCP_PORT],
+                tshark_version="4.6.0",
+                runner=FakeRunner(ROWS),
+            )
+        assert result.row_count == 3
+        assert result.cache_key.tshark_version == "4.6.0"
+
     def test_workspace_method_end_to_end(self, tmp_path: Path) -> None:
         pcap = make_pcap(tmp_path)
         runner = FakeRunner(ROWS)

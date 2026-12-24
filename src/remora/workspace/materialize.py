@@ -188,7 +188,7 @@ from remora.compile.dfilter import compile_dfilter
 from remora.expr import Expr
 from remora.fields import FieldRef
 from remora.reader.fields_reader import FieldsReader, escaping_is_reversible, fields_argv
-from remora.reader.process import TsharkNotFoundError
+from remora.reader.process import TsharkNotFoundError, require_supported_tshark
 from remora.workspace.cachekey import PcapFingerprint, fingerprint_pcap, make_cache_key
 from remora.workspace.errors import (
     ColumnNameCollisionError,
@@ -580,10 +580,10 @@ def materialize_into(
         materialized field and the ones this call added.
 
     Raises:
-        ValueError: If ``batch_size`` is below 1, if a capture path or argv
-            element cannot be stored (see
-            :func:`~remora.workspace.cachekey.make_cache_key`), or if a field
-            declared scalar occurs more than once in one packet.
+        ValueError: If ``batch_size`` is below 1, if ``tshark_version`` is
+            not a version, if a capture path or argv element cannot be stored
+            (see :func:`~remora.workspace.cachekey.make_cache_key`), or if a
+            field declared scalar occurs more than once in one packet.
         ColumnNameCollisionError: If two distinct abbrevs — from the request,
             or one requested and one already materialized — claim one column.
         MaterializationMismatchError: If the workspace materializes a
@@ -600,7 +600,9 @@ def materialize_into(
             field claims a ``pkts`` skeleton column name, or if a backfill
             scan's row keys are not the same set ``pkts`` already holds.
         UnsupportedExprError: If ``filter`` cannot be pushed to tshark.
-        TsharkError: If the run exits non-zero — ``TsharkProcess`` raises
+        TsharkError: If ``tshark_version`` is below the supported minimum,
+            refused before the workspace is read or written. Also if the run
+            exits non-zero — ``TsharkProcess`` raises
             :class:`remora.reader.process.TsharkError` at end of stream, so it
             surfaces from inside this call and the caller's transaction rolls
             back every row already appended.
@@ -617,6 +619,7 @@ def materialize_into(
     """
     if batch_size < 1:
         raise ValueError(f"batch_size must be at least 1, not {batch_size}")
+    require_supported_tshark(tshark_version)
     # Dedup requested refs by name, order-preserving (FieldRef is unhashable by design).
     requested: dict[str, FieldRef[Any]] = {}
     for ref in fields:
@@ -706,8 +709,9 @@ def _materialize_fresh(
     row_count = 0
     batch_count = 0
     batch: list[list[Any]] = []
-    # tshark only escapes -T fields values invertibly from 4.4 (see the
-    # reader's module docstring); below that the text is stored as printed.
+    # tshark escapes -T fields values invertibly from 4.4 (see the reader's
+    # module docstring), so this holds for every version the check at the top
+    # of materialize_into lets through.
     unescape_values = escaping_is_reversible(tshark_version)
     with runner(argv) as lines:
         for row in FieldsReader(lines, projection_refs, unescape_values=unescape_values):

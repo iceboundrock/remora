@@ -19,6 +19,7 @@ from remora.fields import FieldNotProjectedError, FieldRef
 from remora.planner import make_plan
 from remora.proto import IP, TCP
 from remora.reader.fields_reader import OCC_SEP, UNIT_SEP
+from remora.reader.process import TsharkError
 
 # The DF_* golden display-filter strings asserted below live in
 # dfilter_corpus.py (with CAPTURE_DFILTER_GOLDENS, which feeds them to a real
@@ -38,13 +39,9 @@ EK_LINES = [
 ]
 
 
-#: Handed to every ``Capture`` these tests drive into fields mode. Iteration in
-#: that mode resolves the binary's version (the #74 unescaping gate), and the
-#: probe that resolves it spawns a real ``tshark --version`` — the one
-#: subprocess this file must not leave to chance. Any version above the 4.4
-#: gate does; no fixture line below carries an escaped byte, so the flag it
-#: selects cannot change an assertion.
-FIELDS_VERSION = "4.4.5"
+#: An explicit supported version skips the subprocess probe.
+FIELDS_VERSION = "4.6.0"
+
 
 #: Frame-level fields have no generated protocol class, so this is a hand-built
 #: ref — and it is exactly what the residual cases want: dfilter.py refuses to
@@ -90,9 +87,64 @@ class FakeTshark:
 
 @pytest.fixture
 def fake_tshark(monkeypatch: pytest.MonkeyPatch) -> FakeTshark:
+    monkeypatch.setattr(capture_module, "probe_tshark_version", lambda _: FIELDS_VERSION)
     factory = FakeTshark()
     monkeypatch.setattr(capture_module, "TsharkProcess", factory)
     return factory
+
+
+@pytest.mark.parametrize("project", [False, True])
+def test_old_tshark_rejected_before_dissection(
+    fake_tshark: FakeTshark, monkeypatch: pytest.MonkeyPatch, project: bool
+) -> None:
+    monkeypatch.setattr(capture_module, "probe_tshark_version", lambda _: "4.4.19")
+    cap = Capture("old.pcap")
+    if project:
+        cap = cap.select(IP.src)
+    with pytest.raises(TsharkError, match=r"4\.6\.0.*4\.4\.19"):
+        list(cap)
+    assert not fake_tshark.created
+
+
+@pytest.mark.parametrize("project", [False, True])
+def test_unreadable_explicit_version_rejected_before_dissection(
+    fake_tshark: FakeTshark, project: bool
+) -> None:
+    cap = Capture("x.pcap", tshark_version="unknown")
+    if project:
+        cap = cap.select(IP.src)
+    with pytest.raises(ValueError, match="unrecognizable tshark version 'unknown'"):
+        list(cap)
+    assert not fake_tshark.created
+
+
+def test_version_is_probed_once_across_iterations(
+    fake_tshark: FakeTshark, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probed: list[str] = []
+
+    def probe(tshark: str) -> str:
+        probed.append(tshark)
+        return FIELDS_VERSION
+
+    monkeypatch.setattr(capture_module, "probe_tshark_version", probe)
+    cap = Capture("x.pcap", tshark="/opt/tshark")
+    list(cap)
+    list(cap)
+    assert probed == ["/opt/tshark"]
+    assert len(fake_tshark.created) == 2
+
+
+def test_failed_probe_still_runs_and_leaves_escapes_intact(
+    fake_tshark: FakeTshark, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A probe that cannot answer is not a refusal: the run goes ahead, so a
+    # broken binary reports its own error, and fields mode does not unescape.
+    monkeypatch.setattr(capture_module, "probe_tshark_version", lambda _: None)
+    assert list(Capture("x.pcap"))
+    fake_tshark.lines = [r"a\tb"]
+    (packet,) = Capture("x.pcap").select(IP.src)
+    assert packet.get_raw("ip.src") == (r"a\tb",)
 
 
 class TestFilterBuilder:
