@@ -37,10 +37,36 @@ without re-dissecting the capture each time.
 ### Prerequisites
 
 - Python 3.10 or later. CI tests Python 3.10–3.14 on Linux and Python 3.12 on Windows.
-- [tshark](https://www.wireshark.org/download.html) **4.6.0 or newer** installed and on `PATH`.
+- [tshark](https://www.wireshark.org/download.html) from a
+  [supported release series](#supported-wiresharktshark-versions), installed and on `PATH`.
   Alternatively, set `TSHARK` or pass `tshark="/path/to/tshark"` to `Capture`.
-  Check `tshark --version` before using a distribution package. Capture and
-  workspace materialization reject detected older versions before reading packets.
+  A distribution package may belong to an unsupported series.
+
+### Supported Wireshark/TShark versions
+
+Remora supports only Wireshark/TShark release series maintained by the Wireshark
+project. End-of-life (EOL) series are unsupported, even if a distribution still
+packages them or they happen to work. Check your binary with `tshark --version`
+and use the latest patch release of a maintained series.
+
+As of 2026-12-24, upstream maintains **5.0.x** (Stable) and **4.6.x** (Old
+Stable). **4.4.x and earlier** have reached EOL. See the
+[Wireshark Release Life Cycle](https://www.wireshark.org/docs/wsug_html/#ChIntroReleaseLifeCycle)
+for the support policy and end-of-support table, and
+[Wireshark downloads](https://www.wireshark.org/download.html) for current
+releases.
+
+Three other version facts are separate from this policy:
+
+- **Technical minimum:** capture and workspace materialization reject a detected
+  version below 4.6.0 before reading packets. Passing that check does not make a
+  version supported: 4.6.x loses support when upstream ends it, and a newer
+  build is not supported automatically.
+- **CI coverage:** CI tests the builds that the Wireshark stable PPA (Linux) and
+  Chocolatey (Windows) ship at the time, not every maintained series.
+- **Code generation pin:** the shipped protocol modules are generated with the one
+  build pinned in [codegen.toml](codegen.toml). You do not need that exact build
+  to use Remora.
 
 ### Installation
 
