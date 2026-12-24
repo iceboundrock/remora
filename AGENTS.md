@@ -10,12 +10,14 @@ Work is organized by milestone epics (#40 M1 kernel, #41 M2 codegen, #42 M3 poli
 
 Durable documentation lives in `docs/`. Each document and the module it describes are two statements of one machinery, so a change to one belongs in the other.
 
-| Document | Covers | Module |
-| --- | --- | --- |
-| `docs/semantics.md` | Absent-field truth table, regex support matrix, portable-text guard, `-T fields` escape table | `src/remora/compile/`, `src/remora/reader/` |
-| `docs/workspace.md` | Cache keys, hit/backfill/refuse, modes and locking, `compact()`, export, annotations, streams, attach | `src/remora/workspace/` |
-| `docs/ordering.md` | Capture, packet and stream keys, logical orders versus physical layout, when `assume_sorted` is justified | `src/remora/workspace/` |
-| `docs/codegen.md` | Docker regeneration recipe, drift-check triage, `psdsl gen` worked example | `src/remora/codegen/`, `src/remora/proto/` |
+| Document | Chinese | Covers | Module |
+| --- | --- | --- | --- |
+| `docs/semantics.md` | `docs/zh/semantics.md` | Absent-field truth table, regex support matrix, portable-text guard, `-T fields` escape table | `src/remora/compile/`, `src/remora/reader/` |
+| `docs/workspace.md` | `docs/zh/workspace.md` | Cache keys, hit/backfill/refuse, modes and locking, `compact()`, export, annotations, streams, attach | `src/remora/workspace/` |
+| `docs/ordering.md` | `docs/zh/ordering.md` | Capture, packet and stream keys, logical orders versus physical layout, when `assume_sorted` is justified | `src/remora/workspace/` |
+| `docs/codegen.md` | `docs/zh/codegen.md` | Docker regeneration recipe, drift-check triage, `psdsl gen` worked example | `src/remora/codegen/`, `src/remora/proto/` |
+
+When creating or updating durable documentation — including product requirements, design documents, decision records (ADRs), maintenance/operations guides, user manuals, and reference docs under `docs/` — create or update its Chinese counterpart in sync at the mirrored path under `docs/zh/` (for example, `docs/<name>.md` ↔ `docs/zh/<name>.md`, `docs/adr/<name>.md` ↔ `docs/zh/adr/<name>.md`) in the same change. Keep structure, technical contracts, tables, caveats, code examples, and cross-links aligned between both languages, and run `ruff format --check .` to verify code fences in all Markdown files.
 
 ## Commands
 
@@ -30,7 +32,7 @@ uv run pytest -m "not integration"             # skip tests needing a real tshar
 uv run mypy --strict src tests                 # typecheck (tests included — this is the CI gate)
 uv run mypy --strict --platform win32 src tests  # typecheck the sys.platform == "win32" branches
 uv run ruff check .                            # lint
-uv run ruff format --check .                   # format check (also formats code fences in docs/*.md)
+uv run ruff format --check .                   # format check (also formats code fences in docs/**/*.md)
 uv run mypy --strict --python-version 3.12 .github/scripts/check_stub_resolution.py  # extras stubs, editable layout
 ```
 
@@ -42,7 +44,8 @@ The CI gate is all five: `ruff check`, `ruff format --check`, `mypy --strict src
 ## Workflow
 
 - One PR per issue. Branch `feat/issue-<n>-<slug>` (or `feat/<n>-<slug>`), and put `Closes #<n>` in the PR body. PRs are squash-merged, so merged local branches need `git branch -D`.
-- Process artifacts are issue comments, not repository files. Design docs, specs, plans and progress notes go to `gh issue comment <n>`. Only durable documentation (`docs/*.md`, ADRs, the `AGENTS.md` files) is committed. `docs/superpowers/` is gitignored scratch space.
+- Process artifacts are issue comments, not repository files. Design docs, specs, plans and progress notes go to `gh issue comment <n>`. Only durable documentation (`docs/**/*.md`, ADRs, the `AGENTS.md` files) is committed. `docs/superpowers/` is gitignored scratch space.
+- Bilingual durable docs: whenever creating or updating product requirements, design docs, decision records, maintenance guides, or user manuals under `docs/`, create or update the mirrored Chinese version under `docs/zh/` in the same change.
 
 ## Cross-cutting invariants
 
