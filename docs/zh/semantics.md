@@ -150,13 +150,13 @@ RE2 的重复上限是 1000，既适用于每个单独的有界重复次数，�
 
 对于纪元起点（1970-01-01）之前的时间，`-T fields` 会将 Unix 时间打印为“有符号整数秒 + 非负小数部分”，因此 `-1.500000000` 表示 `-1 s + 0.5 s`，即纪元前半秒；`-T ek` 将其打印为 `1969-12-31T23:59:59.500000000Z`（在 4.6.6 和 4.6.9 上使用 pcapng 接口 `if_tsoffset = -1 s` 实测）。读取器路径按这一规则解析，且加上小数部分后的值与 ISO 小数部分一样向过去方向截断，使两个读取器在微秒精度上保持一致。用户字面量则按普通有符号十进制数解析：`coerce_literal` 把字符串 `"-1.5"` 读成纪元前 1.5 秒，这正是 `FTypeInfo` 为 `FT_ABSOLUTE_TIME` 单独配备字面量解析器的原因。整数部分为零时的前导 `-`（`-0.5`）只能是小数自身的符号，两者都将其读为负数。分钟数超过 59 的 ISO 偏移量（如 `+0060`）会直接报错，而不会进位到小时。
 
-在 Windows 上，tshark 无法用本地显示基准渲染纪元前时间。MSVC C 运行时的 `localtime()` 拒绝负的 `time_t`，因此 `windows-latest` 上的 4.6.9 在 `-T fields` 中将这类帧的 `frame.time` 打印为 `Not representable`，Remora 会抛出包含该文本的 `ValueError`。UTC 和 Unix 显示基准（`frame.time_utc`、`frame.time_epoch`）以及所有 `-T ek` 渲染在 Windows 上都正常，因此在可能出现纪元前时间戳时请投影这两个字段之一，或让抓包读取保持在 ek 模式。若将该文本误读为缺失，残余谓词就会静默丢弃这些数据包。
+以上渲染行为针对 Linux 和 macOS，即 Remora v1 仅支持的两个平台。原生 Windows 不受支持也未经测试；WSL 2 未经测试且不受支持。
 
 旧版 remora 曾将 `-1.500000000` 读作 `-1.5 s`，而工作区存储的 `frame_time` 正是这样读出的 `frame.time_epoch`，因此该修复将工作区 schema 版本提升至 3，在此之前写入的工作区在打开和挂载时都会被拒绝，而不是用旧的错误时刻继续查询（见 [docs/zh/workspace.md](workspace.md#解析器变更可能改变已存储值的含义)）。
 
 `NULL` 是 NTP 显示基准在 `-T fields` 中对零时间的打印结果，而 `-T ek` 将同一值打印为纪元起点，因此把 `NULL` 读作纪元起点使两个读取器保持一致。它仅用于零时间：非零的 NTP 时间戳渲染方式与普通 UTC 字段相同。
 
-`tests/test_values.py` 固定了每种格式，`tests/test_semantics_docs.py` 解析英文原表并逐行对照解析器校验，`tests/integration/test_absolute_time.py` 则在两种模式下通过真实 tshark 读取 `frame.time`、`frame.time_utc`、`frame.time_epoch` 和 NTP 时间，断言 ek 与 `-T fields` 的值彼此相等且等于构造 fixture 时的真实时刻——包括调用方自身时区不是 UTC 的情况，以及纪元前帧（同时在两种模式下运行它们的残余谓词）。在 Windows 上则改为断言本地纪元前时间的 `Not representable` 拒绝行为。
+`tests/test_values.py` 固定了每种格式，`tests/test_semantics_docs.py` 解析英文原表并逐行对照解析器校验，`tests/integration/test_absolute_time.py` 则在两种模式下通过真实 tshark 读取 `frame.time`、`frame.time_utc`、`frame.time_epoch` 和 NTP 时间，断言 ek 与 `-T fields` 的值彼此相等且等于构造 fixture 时的真实时刻——包括调用方自身时区不是 UTC 的情况，以及纪元前帧（同时在两种模式下运行它们的残余谓词）。
 
 ## 读取器表示：GUID 与 EUI-64
 
@@ -289,7 +289,7 @@ issue #69 将 `FT_GUID` 字段类型化为 `uuid.UUID`，将 `FT_EUI64` 字段�
 - **`BLOB` 列上的 `contains`** 会抛出 `UnsupportedSqlExprError`：在字节字段上 `contains` 表示字节*子序列*，而 DuckDB 没有针对 `BLOB` 的子序列匹配——它的 `contains()` 是 `VARCHAR` 上的子串匹配和 `LIST` 上的元素成员判断，因此多值 `BLOB[]` 列甚至可能被接受却给出错误含义。报错信息会指明查询原本要运行的列类型，包括 `BLOB[]`。自 #69 起 `FT_EUI64` 列也是 `BLOB`，因此同样受此覆盖。pcap 路径可正常执行它。
 - **Capture 版本探测失败时 `-T fields` 值中的控制字节**会保持转义状态。所有受支持的 tshark 都进行可逆转义，且已知低于 4.6.0 的版本在解析前就被拒绝，因此只剩下这一种情况：探测是尽力而为的，如果某二进制能解析但无法响应 `--version`，读取器就无法判断反转义是否安全（见上文）。它不会猜测，因此对于任何被 tshark 转义的值，fields 模式残余会与下推和 ek 路径产生分歧。显式传入 `tshark_version` 可避免此问题。物化不受影响：它自己的探测会直接抛错。
 - **包含 `0x1e` 的字段值**在 `-T fields` 模式下会裂变成两个出现项。tshark 会转义拼接后的字符串，因此返回内容完全取决于拼接结果本身，无论选择哪个聚合符字节都无法恢复边界；只有 `-T ek` 能看到真相。这被 `tests/test_fields_reader.py` 固定为已知权衡，而非掩盖。
-- **Remora 不认识的渲染格式的绝对时间**会在转换时抛出指明该文本的 `ValueError`，因此是逐包报错而非规划时报错。规划阶段无法做得更好：`tshark -G fields` 不报告字段的显示基准，因此没有任何信息能提前知道某个投影字段会以哪种格式打印。上表实测的每一种格式都能解析，因此在实践中这通常只发生在三种情况：非 Remora 启动的 4.6 之前 tshark 且时区不是 UTC、Windows 上使用本地显示基准的纪元前时间（打印 `Not representable`），或三个构建中均未观察到的显示基准。
+- **Remora 不认识的渲染格式的绝对时间**会在转换时抛出指明该文本的 `ValueError`，因此是逐包报错而非规划时报错。规划阶段无法做得更好：`tshark -G fields` 不报告字段的显示基准，因此没有任何信息能提前知道某个投影字段会以哪种格式打印。上表实测的每一种格式都能解析，因此在实践中这通常只发生在两种情况：非 Remora 启动的 4.6 之前 tshark 且时区不是 UTC，或三个构建中均未观察到的显示基准。
 - **tshark 无法按 UTF-8 解码的字段文本**在到达谓词后端时会变成 U+FFFD 替换字符，无法无损还原为原始字节。这是不可消除的限制，已在 `predicate.py` 中注明。
 
 上述每一项差异都是显式的——编译时拒绝或查询时报错——没有任何一项会导致静默的行集合分叉。其余所有情况都必须在全部三个后端上选出完全相同的行；只要不然，`tests/test_sql_duckdb.py::test_sql_backend_matches_the_other_two` 就会失败。

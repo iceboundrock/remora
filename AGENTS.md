@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository. This file holds what ever
 
 ## Project
 
-Remora is a type-safe Python DSL for Wireshark/tshark capture analysis. It drives tshark subprocesses directly (no pyshark): field access is statically typed via `.pyi` stubs, display filters are built from expression trees instead of strings, and predicates are pushed down to tshark where possible. A DuckDB workspace (`remora[workspace]`) caches dissected fields as columns so repeat queries never re-parse the pcap.
+Remora is a type-safe Python DSL for Wireshark/tshark capture analysis. v1 supports Linux and macOS only: native Windows is not supported or tested, and WSL 2 is untested and unsupported, so do not add Windows-specific code or tests (#189). It drives tshark subprocesses directly (no pyshark): field access is statically typed via `.pyi` stubs, display filters are built from expression trees instead of strings, and predicates are pushed down to tshark where possible. A DuckDB workspace (`remora[workspace]`) caches dissected fields as columns so repeat queries never re-parse the pcap.
 
 Work is organized by milestone epics (#40 M1 kernel, #41 M2 codegen, #42 M3 polish, #43 M4 DuckDB workspace). Design rationale lives in the issue that made the decision. When an `AGENTS.md` cites `#<n>`, `gh issue view <n> --comments` has the full argument.
 
@@ -30,7 +30,6 @@ uv run pytest tests/test_planner.py -v         # one file
 uv run pytest tests/test_fields.py::TestScalarInstanceAccess::test_static_types -v  # one test
 uv run pytest -m "not integration"             # skip tests needing a real tshark binary
 uv run mypy --strict src tests                 # typecheck (tests included — this is the CI gate)
-uv run mypy --strict --platform win32 src tests  # typecheck the sys.platform == "win32" branches
 uv run ruff check .                            # lint
 uv run ruff format --check .                   # format check (also formats code fences in docs/**/*.md)
 uv run mypy --strict .github/scripts/check_stub_resolution.py  # extras stubs, editable layout
@@ -39,7 +38,7 @@ uv run mypy --strict .github/scripts/check_stub_resolution.py  # extras stubs, e
 The CI gate is all five: `ruff check`, `ruff format --check`, `mypy --strict src tests`, the stub check, and `pytest`. Run it before committing.
 
 - The stub check keeps `from remora.proto.wlan import WLAN` typed in an editable or multi-root layout (#77).
-- The `windows` CI job is the only leg that type-checks `sys.platform == "win32"` branches and runs the Windows-only tests, so Windows code is covered there or nowhere. Its sibling `windows-tshark` runs the tshark integration suite there. `tests/AGENTS.md` has what each runs.
+- The `macos` CI job runs `mypy --strict src tests` and `pytest -m "not integration"` on `macos-latest`. The tshark integration suite runs on Linux only. `tests/AGENTS.md` has what each leg runs.
 
 ## Workflow
 

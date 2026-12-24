@@ -23,7 +23,6 @@ from remora.workspace.attach import (
 )
 from remora.workspace.errors import SchemaVersionError, WorkspaceAliasError, WorkspaceError
 from remora.workspace.schema import SCHEMA_VERSION, check_compatible, create_schema
-from remora.workspace.swap import replace_file
 from remora.workspace.workspace import Mode, Workspace
 
 if TYPE_CHECKING:
@@ -771,7 +770,7 @@ class TestLiveAliasBindsToTheAttachedFile:
                 # different thing entirely — DuckDB reads them through its own
                 # open descriptor — and nothing here can defend against a raw
                 # write into a database file that is open.)
-                replace_file(make_peer(tmp_path / "v1.duckdb", version="1"), peer)
+                os.replace(make_peer(tmp_path / "v1.duckdb", version="1"), peer)
                 # Replay leaves the live alias alone, and it still serves the
                 # validated file rather than the replacement now at that path.
                 with ws.read() as connection:

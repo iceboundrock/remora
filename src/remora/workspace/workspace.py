@@ -17,8 +17,9 @@ and atomically swapping it in, holding the source's exclusive lock
 across both steps so a concurrent writer cannot slip a commit into the
 gap, and so an interrupted compact always leaves the original intact.
 
-The swap primitive lives in :mod:`remora.workspace.swap`, which is where the
-Windows rename semantics are explained.
+The swap is a plain :func:`os.replace`: on POSIX (Linux and macOS, the
+platforms remora supports) renaming over an open file is legal, and the
+superseded inode lives on, unnamed, until its last descriptor closes.
 
 The file lock cannot arbitrate *within* one process — same-process
 connections to one file share DuckDB's database instance — so a
@@ -44,13 +45,11 @@ the claim retried against the new file on a mismatch.
 
 from __future__ import annotations
 
-import functools
+import errno
 import os
 import re
 import secrets
 import stat
-import sys
-import tempfile
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
@@ -87,16 +86,10 @@ from remora.workspace.materialize import (
     detect_tshark_version,
     materialize_into,
 )
-from remora.workspace.permissions import copy_permissions, copy_permissions_to_descriptor
+from remora.workspace.permissions import copy_permissions
 from remora.workspace.query import Query
 from remora.workspace.schema import check_compatible, create_schema
 from remora.workspace.streams import StreamsResult, build_streams
-from remora.workspace.swap import (
-    SourceReplacedError,
-    remove_file,
-    replace_file,
-    stat_unfollowed,
-)
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
@@ -111,21 +104,16 @@ _MODES: tuple[Mode, ...] = ("ro", "rw")
 # file as ``remora-compact-<16 hex digits>`` and marked as that workspace's by
 # a marker file inside (see _make_staging). The name does not embed the
 # workspace's, so its length is fixed whatever the workspace is called; the
-# marker alone says whose it is. On POSIX it holds the temp database and its
-# .wal; on Windows the temp is the sibling file ``<staging name>.tmp`` (see
-# _staging_temp), whose identity a claim file inside records.
+# marker alone says whose it is. It holds the temp database and its .wal.
 _STAGING_PREFIX: Final = "remora-compact-"
 _STAGING_TOKEN: Final = re.compile(r"[0-9a-f]{16}")
 _STAGING_MARKER: Final = "remora-compact"
-# The temp inside a POSIX staging directory. A fixed name, never the
+# The temp inside a staging directory. A fixed name, never the
 # workspace's, so no workspace name can collide with the marker.
 _STAGING_DB: Final = "compact.duckdb"
-_STAGING_CLAIM: Final = "temp-claim"
-
-# Whether the temp is the staging directory's sibling rather than inside it,
-# as on Windows (see _staging_temp). Read at call time, so a test can run the
-# Windows layout on any platform.
-_TEMP_BESIDE_STAGING: bool = sys.platform == "win32"
+# The line that claims the temp's name and its .wal's for the compact, appended
+# to the marker just before ATTACH (see _owns_temp).
+_STAGING_CLAIM: Final = b"claimed\n"
 
 # ``(st_dev, st_ino)`` normally; the resolved pathname only as a fallback for
 # a file that cannot be stat'ed (see :func:`_file_key`).
@@ -247,8 +235,13 @@ def _connect(path: str, *, read_only: bool) -> DuckDBPyConnection:
 
 
 def _staging_marker(name: str) -> bytes:
-    """What compact()'s marker holds in a staging directory for workspace ``name``."""
-    return b"remora compact staging v1\n" + os.fsencode(name) + b"\n"
+    """How compact()'s marker starts in a staging directory for workspace ``name``.
+
+    The length keeps a name holding a newline from reading as a shorter name
+    followed by a claim. Claim lines follow (see :func:`_owns_temp`).
+    """
+    encoded = os.fsencode(name)
+    return b"remora compact staging v2\n%d\n%s\n" % (len(encoded), encoded)
 
 
 def _wal(path: Path) -> Path:
@@ -256,161 +249,37 @@ def _wal(path: Path) -> Path:
     return path.with_name(path.name + ".wal")
 
 
-def _staging_temp(staging: Path) -> Path:
-    """The temp database of the compact that owns ``staging``.
-
-    On POSIX the temp is inside the private staging directory. On Windows it
-    is beside the workspace, where DuckDB's share mode protects it and it
-    inherits the workspace directory's ACL rather than the staging
-    directory's (#147); the staging directory only reserves its name.
-    """
-    if _TEMP_BESIDE_STAGING:
-        return staging.with_name(staging.name + ".tmp")
-    return staging / _STAGING_DB
-
-
-def _temp_claim(st: os.stat_result) -> bytes:
-    """What the claim file holds for a sibling temp whose ``lstat`` is ``st``."""
-    return b"remora compact temp v1\n%d %d\n" % (st.st_dev, st.st_ino)
-
-
 def _write_exclusive(path: Path, data: bytes) -> None:
-    """Create ``path``, which must not exist, owner-only, holding ``data``."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(data)
+    """Create ``path``, which must not exist, owner-only, holding ``data``.
 
-
-def _claim_temp(staging: Path, st: os.stat_result | None = None) -> bytes:
-    """Record in ``staging`` the identity of the sibling temp, and return the claim.
-
-    ``st`` is the temp's status. :func:`_create_temp_beside` passes the
-    :func:`os.fstat` of the descriptor it created the temp with, while it
-    still holds it open, so the file the claim names is provably this
-    compact's: on Windows nothing can remove or rename a file while a handle
-    without delete sharing is open on it. Without ``st`` the file now at the
-    temp's name is claimed, read by :func:`remora.workspace.swap.stat_unfollowed`.
-    A sibling is outside the staging directory, so its name alone proves
-    nothing: after the swap whatever appears at the name is another file.
-    The swap, a failing compact and a later one's cleanup act on the sibling
-    only while it is the very file claimed here, and check that through the
-    handle they act with (see :func:`_remove_temp`). On NTFS a file ID
-    carries a sequence number, so a file created after the temp is gone does
-    not take over its identity.
+    A file that could not be written whole is removed again.
     """
-    if st is None:
-        st = stat_unfollowed(_staging_temp(staging))
-    claim = _temp_claim(st)
-    _write_exclusive(staging / _STAGING_CLAIM, claim)
-    return claim
-
-
-def _read_claim(staging: Path) -> bytes | None:
-    """The claim a compact wrote into ``staging``, or ``None`` if there is none."""
-    try:
-        with open(staging / _STAGING_CLAIM, "rb") as claim_file:
-            return claim_file.read(4096)
-    except OSError:
-        return None
-
-
-@functools.cache
-def _empty_database_image() -> bytes:
-    """The bytes of a database file DuckDB has just created, holding nothing.
-
-    compact() writes these into the Windows sibling temp it creates itself:
-    DuckDB refuses to attach an empty file, and letting ``ATTACH`` create the
-    temp would leave no proof that what it attached is compact's (see
-    :func:`_create_temp_beside`). Made once per process in a directory of its
-    own; the file holds no row, so where it is made reveals nothing.
-    """
-    with tempfile.TemporaryDirectory(prefix="remora-compact-image-") as scratch:
-        image = Path(scratch) / _STAGING_DB
-        _connect(str(image), read_only=False).close()
-        data = image.read_bytes()
-        _wal(image).unlink(missing_ok=True)
-    return data
-
-
-def _is_claimed(st: os.stat_result, claim: bytes) -> bool:
-    """True when ``st`` is the status of the regular file ``claim`` records.
-
-    A reparse point (a symlink or junction, opened as itself) never is.
-    """
-    return (
-        stat.S_ISREG(st.st_mode)
-        and not getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        and _temp_claim(st) == claim
-    )
-
-
-def _same_file(path: Path, claim: bytes) -> bool:
-    """True when ``path`` is, as of this call, the file ``claim`` records.
-
-    A check by name, which only refuses early: whatever is at a name can
-    change the next instant, so acting on the file goes through
-    :func:`remora.workspace.swap.replace_file` or :func:`_remove_temp`,
-    which check the file they act on.
-    """
-    try:
-        return _is_claimed(stat_unfollowed(path), claim)
-    except OSError:
-        return False
-
-
-def _create_temp_beside(staging: Path, source: Path) -> bytes:
-    """Create the Windows sibling temp of ``staging`` as a new, empty database.
-
-    A pathname found free proves nothing: another program can create a file
-    there before DuckDB would, and ``ATTACH`` would open it and a failing
-    compact remove it. So compact creates the file itself, with
-    ``O_CREAT | O_EXCL``, which fails on any existing entry instead of opening
-    it, writes :func:`_empty_database_image` into it and, while still holding
-    it open, records its identity in the claim (:func:`_claim_temp`). Created
-    in place, it inherits the workspace directory's ACL, as a file DuckDB
-    creates there would (#147). The returned claim is what the swap and every
-    later removal check the file they act on against, so a file that has
-    since replaced the temp at its name is never swapped in or removed.
-
-    Through the same descriptor, before anything is written into the file,
-    it gets the access restrictions of ``source``, the workspace file
-    (:func:`remora.workspace.permissions.copy_permissions_to_descriptor`).
-    The claim and the restrictions are thus bound to one file, the one this
-    call created: a file another program puts at the temp's name, at any
-    instant, keeps its own permissions (R8-F1), and ``ATTACH`` of it is
-    refused by the claim.
-
-    Raises:
-        FileExistsError: Something is already at the temp's name; it is left
-            alone.
-        WorkspaceError: ``source``'s restrictions could not be carried onto
-            the temp; the temp is removed.
-        OSError: The temp could not be created, filled or claimed; whatever
-            this call created is removed.
-    """
-    tmp = _staging_temp(staging)
-    image = _empty_database_image()
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-    claim: bytes | None = None
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
-            # The descriptor's own status: the file this call created, not
-            # whatever is at its name by now.
-            st = os.fstat(f.fileno())
-            claim = _temp_claim(st)
-            try:
-                copy_permissions_to_descriptor(source, f.fileno(), name=tmp)
-            except OSError as exc:
-                raise WorkspaceError(_restrictions_refused(source, exc)) from exc
-            f.write(image)
-            f.flush()
-            _claim_temp(staging, st)
+            f.write(data)
     except BaseException:
-        if claim is not None:
-            with suppress(OSError):
-                _remove_temp(staging, claim)
+        with suppress(OSError):
+            path.unlink()
         raise
-    return claim
+
+
+def _append_claim(staging: Path, line: bytes) -> None:
+    """Append ``line`` to the marker in ``staging``, on disk before returning."""
+    fd = os.open(staging / _STAGING_MARKER, os.O_WRONLY | os.O_APPEND)
+    with os.fdopen(fd, "wb") as f:
+        f.write(line)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _seal(st: os.stat_result) -> bytes:
+    """The claim line for the finished temp with status ``st``.
+
+    The change time tells the temp from a later file that was given its freed
+    inode number. The device is left out: it can change across a reboot.
+    """
+    return b"sealed %d %d\n" % (st.st_ino, st.st_ctime_ns)
 
 
 def _make_staging(target: Path) -> Path:
@@ -422,7 +291,7 @@ def _make_staging(target: Path) -> Path:
     :func:`tempfile.mkdtemp` does. ``0o700`` is never widened by the umask.
     The marker naming ``target`` is what lets a later compact recognize the
     directory as its own debris if this one is killed (see
-    :func:`_own_stale_stagings`).
+    :func:`_own_stale_stagings`). It claims no file yet.
     """
     while True:
         staging = target.with_name(_STAGING_PREFIX + secrets.token_hex(8))
@@ -435,7 +304,7 @@ def _make_staging(target: Path) -> Path:
         _write_exclusive(staging / _STAGING_MARKER, _staging_marker(target.name))
     except BaseException:
         with suppress(OSError):
-            _remove_staging(staging)
+            staging.rmdir()
         raise
     return staging
 
@@ -443,25 +312,19 @@ def _make_staging(target: Path) -> Path:
 def _is_own_stale_staging(staging: Path, name: str) -> bool:
     """True when ``staging`` is provably a compact staging directory of workspace ``name``.
 
-    Every condition must hold: a real directory (not a symlink or junction),
-    owned by this user on POSIX, holding the marker naming ``name`` and
-    nothing but the regular files a compact creates there. Anything else may
-    belong to someone else and is left alone. On Windows this says nothing
-    about the sibling temp, which :func:`_remove_temp` judges by its claim.
+    Every condition must hold: a real directory (not a symlink), owned by
+    this user, holding the marker naming ``name`` and nothing but the regular
+    files a compact creates there. Anything else may belong to someone else
+    and is left alone. This is about the directory only: whether the files at
+    the temp's names are compact's too is for :func:`_owns_temp`.
     """
     try:
         st = os.lstat(staging)
         if not stat.S_ISDIR(st.st_mode):
             return False
-        if getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        if st.st_uid != os.geteuid():
             return False
-        if hasattr(os, "geteuid") and st.st_uid != os.geteuid():
-            return False
-        allowed = {_STAGING_MARKER}
-        if _TEMP_BESIDE_STAGING:
-            allowed.add(_STAGING_CLAIM)
-        else:
-            allowed |= {_STAGING_DB, _STAGING_DB + ".wal"}
+        allowed = {_STAGING_MARKER, _STAGING_DB, _STAGING_DB + ".wal"}
         entries = os.listdir(staging)
         if _STAGING_MARKER not in entries or not set(entries) <= allowed:
             return False
@@ -469,7 +332,7 @@ def _is_own_stale_staging(staging: Path, name: str) -> bool:
             return False
         expected = _staging_marker(name)
         with open(staging / _STAGING_MARKER, "rb") as marker:
-            return marker.read(len(expected) + 1) == expected
+            return marker.read(len(expected)) == expected
     except OSError:
         return False
 
@@ -498,71 +361,60 @@ def _own_stale_stagings(target: Path) -> list[Path]:
     ]
 
 
-def _remove_temp(staging: Path, claim: bytes | None) -> None:
-    """Remove what of the temp of ``staging``'s compact provably is that compact's.
+def _owns_temp(staging: Path, name: str) -> bool:
+    """True while the temp's name and its ``.wal``'s in ``staging`` are the compact's.
 
-    Inside a POSIX staging directory, the temp and its ``.wal``, whatever is
-    there: only the owner can put anything in it. In the Windows layout the
-    sibling temp only while it is the very file ``claim`` records, checked
-    and removed as one file (:func:`remora.workspace.swap.remove_file`: one
-    handle that does not share deletion on Windows, a move into the private
-    staging directory in the layout's POSIX stand-in), so a file that
-    replaces the temp at its name at any instant, before the check or after
-    it, is never removed. Without ``claim`` (a compact killed between
-    creating the temp and writing the claim) or once the claimed file is
-    gone (renamed over the workspace by the swap), whatever is at the name
-    is left alone. Never the sibling's ``.wal``, a separate file at a
-    derived name, outside the staging directory, that no claim covers.
-    DuckDB creates and deletes that file itself, so a name found occupied
-    may be DuckDB's leftover or anyone else's file (one created after a
-    detach deleted the temp's own, say), and compact leaves it alone (#147).
+    The marker on disk is the only authority, for the compact that wrote it
+    and for a later one alike, so both stop owning the names at the same
+    moment. It goes through three states:
+
+    * no claim: nothing at either name is compact's. ``compact()`` claims
+      them just before ``ATTACH``, once it has seen that both are free.
+    * claimed: both names are compact's, whatever DuckDB has made of them.
+    * sealed: written, and synced, before the rename, recording the finished
+      temp's identity. The names are compact's only while that very file is
+      still at the temp's name; the rename takes it away and so ends the
+      claim atomically, with no step an interruption could skip.
+
+    A seal cut short by a crash or a full disk has no newline and does not
+    count: the rename only follows a complete one.
     """
-    tmp = _staging_temp(staging)
-    if not _TEMP_BESIDE_STAGING:
+    header = _staging_marker(name)
+    try:
+        marker = (staging / _STAGING_MARKER).read_bytes()
+        if not marker.startswith(header):
+            return False
+        claims = marker[len(header) :].splitlines(keepends=True)
+        if claims and not claims[-1].endswith(b"\n"):
+            claims.pop()
+        if claims == [_STAGING_CLAIM]:
+            return True
+        return claims == [_STAGING_CLAIM, _seal(os.lstat(staging / _STAGING_DB))]
+    except FileNotFoundError:
+        return False
+
+
+def _remove_staging(staging: Path, name: str) -> None:
+    """Remove what a compact of workspace ``name`` owns of ``staging``.
+
+    The one removal every cleanup goes through: after a swap, after a
+    failure, and of a stale directory. The temp and its ``.wal`` go only while
+    :func:`_owns_temp` says they are compact's. The marker goes after them, so
+    a removal that fails part way leaves debris a later compact still
+    recognizes. Never a tree: a directory that holds anything else stays,
+    without the marker, so no later compact looks at it again.
+    """
+    if _owns_temp(staging, name):
+        tmp = staging / _STAGING_DB
         _wal(tmp).unlink(missing_ok=True)
         tmp.unlink(missing_ok=True)
-        return
-    # The check by name spares a file that plainly is not the temp the move
-    # into the staging directory the POSIX stand-in makes; remove_file checks
-    # again the file it removes, after the last moment it could be replaced.
-    if claim is None:
-        return
-    recorded: bytes = claim
-    if _same_file(tmp, recorded):
-        remove_file(tmp, lambda st: _is_claimed(st, recorded), holding=staging)
-
-
-def _restrictions_refused(source: Path, exc: OSError) -> str:
-    """The refusal when the temp cannot be given the workspace's restrictions."""
-    return (
-        f"compact() could not give the rewritten file the access restrictions of {source} "
-        f"({exc}), and refuses rather than copy the workspace into a file other users may "
-        "be able to open. The workspace is unchanged"
-    )
-
-
-def _replaced_temp(tmp: Path) -> str:
-    """The refusal when the Windows sibling temp is no longer the file compact created."""
-    return (
-        f"compact() found {tmp}, the file it created to rewrite the workspace into, "
-        "replaced by a file it did not create, and refuses rather than write into, swap "
-        "in or remove it. The workspace is unchanged"
-    )
-
-
-def _remove_staging(staging: Path) -> None:
-    """Remove a staging directory this compact owns, once its temp is dealt with.
-
-    The caller first removes what of the temp is the compact's
-    (:func:`_remove_temp`). Then the claim goes, and the marker last before
-    the directory, so a removal that fails part way leaves debris a later
-    compact still recognizes. Only the entries a compact creates are removed,
-    never a tree, so whatever else has appeared in the directory makes the
-    final ``rmdir`` fail rather than be deleted.
-    """
-    (staging / _STAGING_CLAIM).unlink(missing_ok=True)
     (staging / _STAGING_MARKER).unlink(missing_ok=True)
-    staging.rmdir()
+    try:
+        staging.rmdir()
+    except OSError as exc:
+        # Someone else's file is in it, or another compact removed it first.
+        if exc.errno not in (errno.ENOTEMPTY, errno.EEXIST, errno.ENOENT):
+            raise
 
 
 def _quote_path(path: str) -> str:
@@ -1497,36 +1349,27 @@ class Workspace:
         under a name nothing else holds, with a marker file naming the
         workspace. The name is the same length whatever the workspace is
         called, so a workspace whose name is near the filesystem's limit
-        compacts too. On POSIX the temp is written inside it as
-        ``compact.duckdb``, and only the owner can enter it; on Windows the
-        directory only reserves the name, and the temp is the sibling file
-        ``remora-compact-<16 hex digits>.tmp``, which compact creates itself,
-        exclusively, and fills with an empty database before ``ATTACH``; a
-        claim file in the directory records its identity while the creating
-        handle is still open. Either way the
-        temp is renamed over the original from the same directory or one
-        inside it, so the final rename never crosses a filesystem, and the
-        staging directory is removed after the swap.
+        compacts too. The temp is written inside it as ``compact.duckdb``,
+        and only the owner can enter it. The temp is renamed over the
+        original from inside a directory beside it, so the final rename never
+        crosses a filesystem, and the staging directory is removed after the
+        swap. The marker also records whether the temp's name and its
+        ``.wal``'s are compact's: from just before ``ATTACH``, if both are
+        free then, until the rename lands. A file at either name outside
+        that span is left alone by this compact and by any later one, in the
+        directory, which then stays too, without its marker.
         The original is only ever replaced whole: an interruption at any
         point leaves it intact, and at worst a stale staging directory (with
         the temp and the ``.wal`` sidecar a hard kill mid-copy can leave)
         that the next compact removes once it holds the lock. It removes a
         staging directory only when it can prove the directory is this
-        workspace's: a real directory owned by this user on POSIX, holding
-        the marker naming this workspace and only the files a compact puts
-        there. On Windows it swaps in or removes the sibling temp only as
-        the file the claim names, checked through the very handle the rename
-        or removal uses, so a file that replaces the temp at its name, even
-        right after a check, is never swapped in or removed; a compact
-        killed before writing the claim leaves its temp for removal by hand,
-        and whatever appears at the name after the swap is left alone.
-        Nothing claims the Windows
-        temp's ``.wal``, a separate file at a derived name that DuckDB
-        creates and deletes itself, so compact never removes one: a stale
-        one, which a hard kill mid-copy can leave, is for removal by hand
-        too. Anything else beside the workspace is never removed,
+        workspace's: a real directory owned by this user, holding the marker
+        naming this workspace and only the files a compact puts there.
+        Anything else beside the workspace is never removed,
         whatever its name, including the ``<name>.compacting`` file a remora
-        from before #147 used as its temp: delete such debris by hand.
+        from before #147 used as its temp and a staging directory from before
+        #189, whose marker does not record the claim: delete such debris by
+        hand.
 
         A workspace addressed through a symlink is compacted at its
         *resolved* target: the temp lives beside the real file and the swap
@@ -1540,35 +1383,22 @@ class Workspace:
         whole duration), but a hardlinked alias goes on referring to the
         pre-compact file.
 
-        Access restrictions survive the swap. The temp and its ``.wal`` are
-        created with this process's defaults (the umask on POSIX, the
-        directory's inherited ACL on Windows): on POSIX DuckDB creates both
-        at ``ATTACH``, and on Windows compact creates the temp itself before
-        ``ATTACH`` and DuckDB creates its ``.wal``. So each platform keeps
-        other users away from them while they hold rows. On POSIX that is the
-        ``0o700`` directory they are created in, which no other user can
-        enter: a descriptor opened on the temp before its mode is set, or on
-        its ``.wal``, which no mode is ever set on, needs a path through that
-        directory (#147). On Windows DuckDB holds both without read or write
-        sharing from ``ATTACH`` on, before any row is written. Whatever the
-        platform, while the temp is still an empty database it gets the
-        source's mode bits and, on Windows, the source's DACL and its
-        inheritance setting, so the compacted file is exactly as restricted
-        as the workspace was: a ``0o640`` workspace stays ``0o640``, and a
-        Windows workspace made private inside a shared directory stays
-        private (#132). On POSIX
-        :func:`remora.workspace.permissions.copy_permissions` sets them by
-        name right after ``ATTACH``, inside the private directory. On Windows,
-        where the temp's name is in the shared directory and another program
-        can put its own file there at any instant,
-        :func:`remora.workspace.permissions.copy_permissions_to_descriptor`
-        sets them before ``ATTACH``, through the descriptor that created the
-        temp and from which its claim was read, so they reach only that file
-        and never one at its name (R8-F1). If the restrictions cannot be carried over, compact
-        raises :class:`WorkspaceError` before copying any row, and the
-        workspace is unchanged. Ownership and other metadata follow the
-        fresh file, because changing them would need privileges compact does
-        not assume.
+        Permission bits survive the swap. DuckDB creates the temp at
+        ``ATTACH`` and its ``.wal`` as it writes, both with the umask's
+        defaults. What keeps other users away from them while they hold rows
+        is the ``0o700`` directory they are created in, which no other user
+        can enter: a descriptor opened on the temp before its mode is set, or
+        on its ``.wal``, which no mode is ever set on, needs a path through
+        that directory (#147). While the temp is still an empty database,
+        right after ``ATTACH``,
+        :func:`remora.workspace.permissions.copy_permissions` gives it the
+        source's mode bits by name, which is safe inside the private
+        directory, so the compacted file is exactly as restricted as the
+        workspace was: a ``0o640`` workspace stays ``0o640``. If they cannot
+        be carried over, compact raises :class:`WorkspaceError` before
+        copying any row, and the workspace is unchanged. Ownership and other
+        metadata follow the fresh file, because changing them would need
+        privileges compact does not assume.
 
         None of that reaches the workspace's *own* ``.wal``, which DuckDB
         creates with the process defaults when a commit first writes to it
@@ -1580,18 +1410,9 @@ class Workspace:
         such as ``0o700``. compact never changes that directory's
         permissions.
 
-        The swap is :func:`remora.workspace.swap.replace_file`: ``os.replace``
-        on POSIX, and on Windows a POSIX-semantics rename
-        (``FileRenameInfoEx``), which can replace the file while this
-        process's connection holds it open because DuckDB opens its
-        database with ``FILE_SHARE_DELETE`` (#85). A scanner holding the
-        file for a moment, or a Windows or volume without POSIX rename
-        semantics, makes the swap raise :class:`WorkspaceError` naming the
-        requirement, with the workspace unchanged. Access denied (Windows
-        error 5) may mean missing delete permission rather than a sharing
-        conflict, so its original :class:`PermissionError` propagates
-        unchanged, as does any other unclassified :class:`OSError` from the
-        rename.
+        The swap is :func:`os.replace`, which on POSIX can replace the file
+        while this process's connection holds it open. An :class:`OSError`
+        from it propagates unchanged, with the workspace unchanged.
 
         The copy runs on a read-write connection to the source and the
         swap happens while that connection is still open, so the source's
@@ -1654,23 +1475,18 @@ class Workspace:
                 :meth:`compact` is already running, if the exclusive lock
                 cannot be taken (another process, or an ro-mode
                 :class:`Workspace` on this file in this process), if the
-                workspace file's access restrictions cannot be carried onto
-                the temp (refused before any row is copied), or if the
-                Windows swap is refused (a handle without delete sharing,
-                such as a scanner's, or a Windows/volume without POSIX
-                rename semantics, #85). Also if a stale
+                workspace file's permission bits cannot be carried onto the
+                temp (refused before any row is copied), if something is
+                already at the temp's name or its ``.wal``'s in the new
+                staging directory (it is left there). Also if a stale
                 staging directory of this workspace from an earlier crash
-                cannot be removed, if on Windows a file it did not create is
-                already at its temp's name or replaces the temp before the
-                swap (that file is left alone), or if the temp's ``.wal``
-                outlives its detach, so the temp may lack rows; the
-                workspace is unchanged in each case.
-            OSError: An unclassified failure from the swap, unchanged. This
-                includes :class:`PermissionError` for Windows access denied
-                (error 5), which may mean missing delete permission. Also a
-                failure to create the staging directory or one of the files
-                compact keeps in it, such as a workspace directory this
-                process cannot write; the workspace is unchanged.
+                cannot be removed, or if the temp's ``.wal`` outlives its
+                detach, so the temp may lack rows; the workspace is unchanged
+                in each case.
+            OSError: A failure from the swap, unchanged. Also a failure to
+                create the staging directory or the marker in it, such as a
+                workspace directory this process cannot write; the workspace
+                is unchanged.
         """
         self._require_open()
         if self._mode == "ro":
@@ -1729,14 +1545,10 @@ class Workspace:
         claimed_new_key: _FileKey | None = None
         try:
             # This compact's own staging directory, with a fresh name and a
-            # marker naming the workspace, so nothing it removes can belong
-            # to anyone else; see _make_staging.
+            # marker that names the workspace and records what in it is
+            # compact's; see _make_staging and _owns_temp.
             staging: Path | None = None
-            tmp_ours = False
-            # The claim on the Windows sibling temp this compact created.
-            tmp_claim: bytes | None = None
             attached = False
-            tmp_key: _FileKey | None = None
             try:
                 try:
                     # Now that the lock is ours no compact of this workspace
@@ -1746,73 +1558,50 @@ class Workspace:
                     # is left alone.
                     for stale in _own_stale_stagings(target):
                         try:
-                            _remove_temp(stale, _read_claim(stale))
-                            _remove_staging(stale)
+                            _remove_staging(stale, target.name)
                         except OSError as exc:
                             raise WorkspaceError(
                                 f"compact() could not remove {stale}, left by an earlier "
                                 f"interrupted compact ({exc}); remove it and retry. The "
                                 "workspace is unchanged"
                             ) from exc
-                    # On POSIX the temp is created inside this private
-                    # directory, so no other user can open it or its .wal
-                    # while rows are written; see the docstring. On Windows
-                    # the temp sits beside the workspace, where DuckDB's
-                    # share mode already shuts other handles out and the file
-                    # inherits the directory's ACL rather than a staging
-                    # directory's.
+                    # DuckDB creates the temp inside this private directory, so
+                    # no other user can open it or its .wal while rows are
+                    # written; see the docstring.
                     staging = _make_staging(target)
-                    tmp = _staging_temp(staging)
+                    tmp = staging / _STAGING_DB
                     tmp_wal = _wal(tmp)
-                    taken = (
-                        f"compact() found {tmp} or its .wal already present, which it "
-                        "did not create, and refuses rather than write into or remove "
-                        "it. The workspace is unchanged"
-                    )
-                    if os.path.lexists(tmp) or os.path.lexists(tmp_wal):
-                        # Only possible on Windows, where the temp is outside
-                        # the fresh directory. ATTACH would open what is there.
-                        raise WorkspaceError(taken)
-                    if _TEMP_BESIDE_STAGING:
-                        # A name found free proves nothing: another program
-                        # can create a file there at any moment. So the temp
-                        # is created here, exclusively, and claimed and given
-                        # the workspace's restrictions through the descriptor
-                        # that created it; from then on it is removed, here or
-                        # by a later compact, only while it is still that
-                        # very file (see _create_temp_beside).
-                        try:
-                            tmp_claim = _create_temp_beside(staging, target)
-                        except FileExistsError as exc:
-                            raise WorkspaceError(taken) from exc
-                    tmp_ours = True
                     row = con.execute("SELECT current_database()").fetchone()
                     assert row is not None
+                    # A file already at either name is not compact's: refuse
+                    # before the marker claims them, so no cleanup, now or
+                    # after a kill, takes it for the temp.
+                    for entry in (tmp, tmp_wal):
+                        if os.path.lexists(entry):
+                            raise WorkspaceError(
+                                f"compact() found {entry} already present before it wrote "
+                                "anything there, and left it alone. The workspace is unchanged"
+                            )
+                    _append_claim(staging, _STAGING_CLAIM)
                     con.execute(f"ATTACH '{_quote_path(str(tmp))}' AS compact_dst")
                     attached = True
-                    if tmp_claim is not None:
-                        # _create_temp_beside already gave the Windows temp
-                        # the workspace's restrictions, through the descriptor
-                        # that created and claimed it, so nothing here changes
-                        # a file by name (R8-F1). Replaced between its
-                        # creation and the ATTACH, what is attached is someone
-                        # else's file, left with its own permissions.
-                        if not _same_file(tmp, tmp_claim):
-                            raise WorkspaceError(_replaced_temp(tmp))
-                    else:
-                        # DuckDB has just created the POSIX temp with the
-                        # umask, which may be wider than the workspace file's
-                        # own mode. Carry that over while the temp is still an
-                        # empty database, so the compacted file ends up exactly
-                        # as restricted as the workspace; if that is
-                        # impossible, refuse before copying. By name, which is
-                        # safe only because the temp is inside the private
-                        # staging directory, where no other user can put a
-                        # file at that name.
-                        try:
-                            copy_permissions(target, tmp)
-                        except OSError as exc:
-                            raise WorkspaceError(_restrictions_refused(target, exc)) from exc
+                    # DuckDB has just created the temp with the umask, which
+                    # may be wider than the workspace file's own mode. Carry
+                    # that over while the temp is still an empty database, so
+                    # the compacted file ends up exactly as restricted as the
+                    # workspace; if that is impossible, refuse before copying.
+                    # By name, which is safe only because the temp is inside
+                    # the private staging directory, where no other user can
+                    # put a file at that name.
+                    try:
+                        copy_permissions(target, tmp)
+                    except OSError as exc:
+                        raise WorkspaceError(
+                            "compact() could not give the rewritten file the access "
+                            f"restrictions of {target} ({exc}), and refuses rather than "
+                            "copy the workspace into a file other users may be able to "
+                            "open. The workspace is unchanged"
+                        ) from exc
                     con.execute(f"COPY FROM DATABASE {_quote_ident(str(row[0]))} TO compact_dst")
                     con.execute("DETACH compact_dst")
                     attached = False
@@ -1820,22 +1609,12 @@ class Workspace:
                     # the database file is swapped in, so rows still in a .wal
                     # would be lost with it: refuse rather than install them.
                     if os.path.lexists(tmp_wal):
-                        left = (
-                            ", and the .wal is left for removal by hand, since nothing "
-                            "proves it is the temp's own"
-                            if _TEMP_BESIDE_STAGING
-                            else ""
-                        )
                         raise WorkspaceError(
                             f"compact() found {tmp_wal} still present after detaching the "
                             "rewritten file, so that file may not hold every row; it was "
-                            f"not swapped in{left}. The workspace is unchanged"
+                            "not swapped in. The workspace is unchanged"
                         )
-                    # An early refusal only: the swap below checks again the
-                    # file it renames.
-                    if tmp_claim is not None and not _same_file(tmp, tmp_claim):
-                        raise WorkspaceError(_replaced_temp(tmp))
-                    tmp_key = new_key = _file_key(tmp)
+                    new_key = _file_key(tmp)
                     if new_key != key:
                         # The temp is private to this compact (fresh file, held
                         # exclusive lock on the source), so claiming its identity
@@ -1844,58 +1623,38 @@ class Workspace:
                         # after the swap but before this compact fully ends.
                         _begin_compact(new_key, target)
                         claimed_new_key = new_key
-                    # The temp is the target's sibling, or inside a directory
-                    # that is, so the rename stays on one filesystem and keeps
-                    # the inode.
-                    if tmp_claim is None:
-                        replace_file(tmp, target)
-                    else:
-                        # After DETACH nothing holds the Windows temp, so the
-                        # file at its name can change after any check by
-                        # name. replace_file checks the claim through the
-                        # very handle it renames with (in the POSIX stand-in,
-                        # after moving the temp into the staging directory),
-                        # so what is swapped in is the file compact created.
-                        claim = tmp_claim
-                        try:
-                            replace_file(
-                                tmp,
-                                target,
-                                verify=lambda st: _is_claimed(st, claim),
-                                holding=staging,
-                            )
-                        except SourceReplacedError as exc:
-                            raise WorkspaceError(_replaced_temp(tmp)) from exc
+                    # From here the claim holds only while this very file is
+                    # at the temp's name, so the rename itself ends it.
+                    _append_claim(staging, _seal(os.lstat(tmp)))
+                    # The temp is inside a directory beside the target, so the
+                    # rename stays on one filesystem and keeps the inode.
+                    os.replace(tmp, target)
                 except BaseException:
                     # Clean up while the source connection, and with it the
-                    # exclusive lock, is still held. Only this compact's own
-                    # artifacts are removed: its staging directory and, unless
-                    # the swap has landed (an interrupt just after the rename),
-                    # the temp it created, on Windows only while it is still
-                    # the file claimed at its creation, and on POSIX the
-                    # temp's .wal (see _remove_temp). Best effort, so the
-                    # error that brought us here is the one that propagates;
-                    # whatever is left keeps its marker, and the next compact
-                    # removes it.
-                    swapped = tmp_key is not None and _file_key(target) == tmp_key
+                    # exclusive lock, is still held. Only what the marker says
+                    # is this compact's is removed, so an interrupt just after
+                    # the rename takes nothing at the temp's names. Best
+                    # effort, so the error that brought us here is the one
+                    # that propagates; a temp that could not be removed keeps
+                    # its marker, and the next compact removes it.
                     if attached:
-                        # Windows cannot remove a file DuckDB holds open.
+                        # So DuckDB writes nothing more into the directory.
                         with suppress(Exception):
                             con.execute("DETACH compact_dst")
                     if staging is not None:
                         with suppress(OSError):
-                            if tmp_ours and not swapped:
-                                _remove_temp(staging, tmp_claim)
-                            _remove_staging(staging)
+                            _remove_staging(staging, target.name)
                     raise
                 # The temp is the workspace now. What is left is the staging
-                # directory this compact created, holding only its marker; its
-                # name is this compact's alone, so removing it cannot touch
-                # another compact's staging even though a compact in another
-                # process may already have started on the new file. That one
-                # may also find and remove it first, hence best effort.
+                # directory this compact created, holding only its marker. The
+                # rename ended the claim on the temp's name and its .wal's, so
+                # a file now at either stays. The directory's name is this
+                # compact's alone, so removing it cannot touch another
+                # compact's staging even though a compact in another process
+                # may already have started on the new file. That one may also
+                # find and remove it first, hence best effort.
                 with suppress(OSError):
-                    _remove_staging(staging)
+                    _remove_staging(staging, target.name)
             finally:
                 con.close()
         finally:
