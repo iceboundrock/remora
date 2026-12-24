@@ -95,3 +95,18 @@ conforming agent sends; frames 8 to 10 are well formed.
 | 9 | GetResponse, name encoded `2b 06 81 80 00` | `snmp.name` = `1.3.6.16384`: one arc above frame 8, but tshark's byte order sorts it below |
 | 10 | GetResponse, two varbinds | `snmp.name` = `1.3.6.1.2.1.0`, `1.3.6.1.2.1.3`: one on each side of the subtree `1.3.6.1.2.1.1`, none inside it |
 | 11 | GetResponse, one varbind | `snmp.name` = an arc of 2**32 alone: prints as the empty string, which `-T ek` keeps and `-T fields` reads as absent |
+
+## ordering.pcap
+
+Orders that disagree (issue #168, `docs/ordering.md`). The file has nanosecond
+resolution and times are offsets from 1700000500. Stream indexes are tshark's.
+
+| # | Frame | Time | `tcp.stream` | `udp.stream` | Notes |
+|---|-------|------|--------------|--------------|-------|
+| 1 | TCP SYN `10.0.6.1:40001 → 10.0.6.2:443` | 10.000000100 | 0 | | |
+| 2 | TCP SYN `10.0.6.3:40002 → 10.0.6.2:443` | 10.000000900 | 1 | | 800 ns after frame 1; the same microsecond |
+| 3 | UDP/DNS query `10.0.6.1:53001 → 10.0.6.9:53` | 11 | | 0 | shares index 0 with frame 1's TCP stream |
+| 4 | TCP SYN-ACK `10.0.6.2:443 → 10.0.6.1:40001` | 9.5 | 0 | | clock regression |
+| 5 | ARP request | 12 | | | in no stream |
+| 6 | TCP SYN-ACK `10.0.6.2:443 → 10.0.6.3:40002` | 12 | 1 | | exact tie with frame 5 |
+| 7 | VXLAN `10.0.6.1:53002 → 10.0.6.2:4789` around TCP SYN `10.0.7.1:40003 → 10.0.7.2:80` | 13 | 2 | 1 | in two streams at once; `ip.src` and `ip.dst` occur twice |

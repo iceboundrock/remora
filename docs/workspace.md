@@ -464,6 +464,10 @@ previous file exactly as it was instead of a truncated one. What remains: the
 destination's own directory is trusted, and an external process moving the
 database onto the destination path mid-export is not defended against.
 
+An export has no `ORDER BY`, so do not treat the file as sorted.
+[`docs/ordering.md`](ordering.md) defines the orders a consumer can ask for and how
+to sort or validate a file.
+
 ### Two deliberate type divergences
 
 Types pass through as themselves — `UINTEGER` IPv4 stays `uint32`, narrow ints

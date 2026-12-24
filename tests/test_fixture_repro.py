@@ -50,6 +50,11 @@ def test_oid_is_reproducible() -> None:
     assert generator.build_oid() == (FIXTURES_DIR / "oid.pcap").read_bytes()
 
 
+def test_ordering_is_reproducible() -> None:
+    generator = _load_generator()
+    assert generator.build_ordering() == (FIXTURES_DIR / "ordering.pcap").read_bytes()
+
+
 def test_ctrl_comments_really_carries_raw_control_bytes() -> None:
     """The whole point of the fixture (#74), checked without spawning tshark.
 

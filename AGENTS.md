@@ -14,6 +14,7 @@ Durable documentation lives in `docs/`. Each document and the module it describe
 | --- | --- | --- |
 | `docs/semantics.md` | Absent-field truth table, regex support matrix, portable-text guard, `-T fields` escape table | `src/remora/compile/`, `src/remora/reader/` |
 | `docs/workspace.md` | Cache keys, hit/backfill/refuse, modes and locking, `compact()`, export, annotations, streams, attach | `src/remora/workspace/` |
+| `docs/ordering.md` | Capture, packet and stream keys, logical orders versus physical layout, when `assume_sorted` is justified | `src/remora/workspace/` |
 | `docs/codegen.md` | Docker regeneration recipe, drift-check triage, `psdsl gen` worked example | `src/remora/codegen/`, `src/remora/proto/` |
 
 ## Commands

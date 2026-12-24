@@ -106,6 +106,21 @@ agent sends, to pin what tshark prints for them:
    occurrence prints as the empty string, which ``-T ek`` keeps and
    ``-T fields`` cannot tell from absence
 
+ordering.pcap (7 packets) — capture order, event time and stream keys that
+disagree (issue #168). A nanosecond-resolution pcap, dated from T = 1700000500:
+
+1. TCP SYN      10.0.6.1:40001 -> 10.0.6.2:443   T+10 s + 100 ns
+2. TCP SYN      10.0.6.3:40002 -> 10.0.6.2:443   T+10 s + 900 ns: later than
+   frame 1 on the wire, tied with it once truncated to microseconds
+3. UDP/DNS      10.0.6.1:53001 -> 10.0.6.9:53    T+11 s; the first UDP stream,
+   so its stream index is 0, like frame 1's TCP one
+4. TCP SYN-ACK  10.0.6.2:443   -> 10.0.6.1:40001 T+9.5 s: the clock stepped back
+5. ARP request  who-has 10.0.6.2 tell 10.0.6.1   T+12 s; in no stream
+6. TCP SYN-ACK  10.0.6.2:443   -> 10.0.6.3:40002 T+12 s: an exact tie with 5
+7. VXLAN        10.0.6.1 -> 10.0.6.2:4789 around a TCP SYN 10.0.7.1:40003 ->
+   10.0.7.2:80   T+13 s; in a UDP stream and a TCP stream at once, and
+   ``ip.src``/``ip.dst`` occur twice
+
 Regenerate with::
 
     uv run python tests/fixtures/make_fixtures.py
@@ -642,6 +657,41 @@ def build_oid() -> bytes:
 
 
 # Destination ports and source hosts build_bulk_tcp cycles through, in order.
+#: The classic pcap header with the nanosecond magic: ``pcap_record``'s second
+#: argument is then nanoseconds rather than microseconds.
+PCAP_NS_GLOBAL_HEADER: bytes = struct.pack("<I", 0xA1B23C4D) + PCAP_GLOBAL_HEADER[4:]
+
+ORDERING_BASE_TS = 1700000500
+
+
+def build_ordering() -> bytes:
+    a, b, c, dns = (bytes([10, 0, 6, host]) for host in (1, 2, 3, 9))
+    inner_a, inner_b = bytes([10, 0, 7, 1]), bytes([10, 0, 7, 2])
+
+    def tcp_frame(src: bytes, dst: bytes, sport: int, dport: int, flags: int) -> bytes:
+        segment = tcp(src, dst, sport, dport, 1000, 1001 if flags & 0x10 else 0, flags)
+        return ether(MAC_B, MAC_A, 0x0800, ipv4(src, dst, 6, segment))
+
+    def udp_frame(src: bytes, dst: bytes, sport: int, dport: int, payload: bytes) -> bytes:
+        return ether(MAC_B, MAC_A, 0x0800, ipv4(src, dst, 17, udp(src, dst, sport, dport, payload)))
+
+    # VXLAN: flags 0x08 (VNI valid), 3 reserved bytes, a 24-bit VNI, 1 reserved.
+    vxlan = struct.pack("!II", 0x08000000, 42 << 8) + tcp_frame(inner_a, inner_b, 40003, 80, 0x02)
+    frames = [
+        (10, 100, tcp_frame(a, b, 40001, 443, 0x02)),
+        (10, 900, tcp_frame(c, b, 40002, 443, 0x02)),
+        (11, 0, udp_frame(a, dns, 53001, 53, dns_query(0x1681, [("order.example", 1)]))),
+        (9, 500_000_000, tcp_frame(b, a, 443, 40001, 0x12)),
+        (12, 0, ether(BROADCAST, MAC_A, 0x0806, arp_request(MAC_A, a, b))),
+        (12, 0, tcp_frame(b, c, 443, 40002, 0x12)),
+        (13, 0, udp_frame(a, b, 53002, 4789, vxlan)),
+    ]
+    return PCAP_NS_GLOBAL_HEADER + b"".join(
+        pcap_record(ORDERING_BASE_TS + seconds, nanoseconds, frame)
+        for seconds, nanoseconds, frame in frames
+    )
+
+
 # Ten hosts and four ports, so a host selects a tenth of the capture, a port a
 # quarter, and a (host, port) conjunction a twentieth — known fractions the
 # benchmark asserts against rather than trusting.
@@ -687,6 +737,7 @@ def main() -> None:
         ("ntp_times.pcap", build_ntp_times),
         ("guid_eui64.pcap", build_guid_eui64),
         ("oid.pcap", build_oid),
+        ("ordering.pcap", build_ordering),
     ]:
         path = FIXTURES_DIR / name
         data = build()
