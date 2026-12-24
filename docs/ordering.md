@@ -16,7 +16,7 @@ result, which ends in `ORDER BY frame_number`.
 | Thing | Key | Notes |
 | --- | --- | --- |
 | Capture | one workspace file, or a `capture_id` you assign | `pkts`, `streams` and their exports have no capture column |
-| Packet | `(capture_id, frame_number)` | Unique by convention, not by constraint; a `NULL` or repeated `frame_number` is an invalid row |
+| Packet | `(capture_id, frame_number)` | Unique by convention, not by constraint; a `NULL` or repeated `frame_number` is an invalid row, and [an order check can miss it](#example-the-four-orders-and-checking-a-file) |
 | Stream | `(capture_id, protocol, stream_id)` | `protocol` is lowercase `'tcp'` or `'udp'` |
 
 **Assign `capture_id` before rows from two captures meet.** Every capture
@@ -106,7 +106,8 @@ frame order. That is an observation about one file, not a guarantee. On duckdb
 | --- | --- | --- | --- |
 | `frame_number` | `BIGINT` | `int64` | |
 | `frame_time` | `TIMESTAMP`, naive UTC | `timestamp[us]`, no zone | Truncated to microseconds |
-| Stream index, `frame.len` | `UINTEGER` | `uint32` | Unsigned: widen before subtracting |
+| `pkts.tcp_stream`, `pkts.udp_stream`, `frame.len` | `UINTEGER` | `uint32` | Unsigned: widen before subtracting |
+| `streams.stream_id` | `BIGINT` | `int64` | The same index, signed: cast one side where a join needs equal types |
 | `sum()` of an integer column | `HUGEINT` | `double` | Cast to `BIGINT` before writing it |
 | IPv4 address | `UINTEGER` | `uint32` | Numeric order is address order |
 | IPv6 address | `UHUGEINT` | decimal `string` | Text order is not address order: cast first |
@@ -144,9 +145,16 @@ Two synthetic captures share frame numbers and stream indexes. Capture `a` has a
 tie (frames 1 and 2), a clock regression (frame 4), a packet in no stream (5) and
 one in two streams (7). Capture `b` is filtered, so frame 2 is missing.
 
-`out_of_order` is the validation this page asks for. It reads one Parquet file in
+`out_of_order` is the order check this page asks for. It reads one Parquet file in
 physical order and counts the rows that do not come strictly after the previous
-one under a key. Zero means that order holds and the key has no duplicates.
+one under a key. Zero means that order holds and no two rows share the **whole**
+key.
+
+That does not make packets unique. Two rows that repeat a frame number at
+different times have different event-time keys, so they pass. `invalid_packets`
+checks identity separately, over `(capture_id, frame_number)`. Run it on the
+packet rows, before expanding them into stream memberships: the expansion repeats
+a packet that is in two streams and drops one that is in none.
 
 <!-- The ci: marker below opts the fence into tests/test_ordering_docs.py, which
      typechecks it, executes it and compares what it prints with the text block
@@ -218,6 +226,20 @@ def out_of_order(path: Path, key: str, per: str = "") -> int:
     return int(row[0])
 
 
+def invalid_packets(path: Path) -> int:
+    """Rows of one packet-level Parquet file with a NULL or already used identity."""
+    row = con.execute(
+        """
+        SELECT count(*) - count(DISTINCT row(capture_id, frame_number))
+                          FILTER (WHERE capture_id IS NOT NULL AND frame_number IS NOT NULL)
+        FROM read_parquet(?)
+        """,
+        [str(path)],
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
 for name in ("capture", "event time"):
     rows = con.execute(f"SELECT capture_id, frame_number FROM packets ORDER BY {ORDERS[name]}")
     print(f"{name:13}", *(f"{capture}{frame}" for capture, frame in rows.fetchall()))
@@ -235,6 +257,20 @@ with tempfile.TemporaryDirectory() as directory:
         counts = [out_of_order(path, f"{key}, {MEMBER}") for key in ORDERS.values()]
         counts.append(out_of_order(path, "frame_number", per=STREAM))
         print(f"{layout:18}", *(f"{count:13}" for count in counts))
+
+    # Repeat frame a3 at a later time: event time still holds, packet identity does not.
+    again = (
+        "SELECT * REPLACE (frame_time + INTERVAL 5 SECOND AS frame_time) FROM packets"
+        " WHERE capture_id = 'a' AND frame_number = 3"
+    )
+    sources = {"packets": "FROM packets", "a3 repeated": f"FROM packets UNION ALL {again}"}
+    print()
+    print(f"{'packet rows':18}", f"{'event time':>13}", f"{'identity':>13}")
+    for name, source in sources.items():
+        path = Path(directory) / "packets.parquet"
+        con.execute(f"COPY (SELECT * FROM ({source}) ORDER BY {ORDERS['event time']}) TO '{path}'")
+        counts = [out_of_order(path, ORDERS["event time"]), invalid_packets(path)]
+        print(f"{name:18}", *(f"{count:13}" for count in counts))
 ```
 
 ```text
@@ -247,14 +283,22 @@ capture                        0             2             1             0
 event time                     3             0             3             1
 stream-major                   2             3             0             0
 shuffled                       5             3             4             3
+
+packet rows           event time      identity
+packets                        0             0
+a3 repeated                    0             1
 ```
 
-Read a row as "a file laid out this way" and a column as "the promise". Only the
-zeros justify one. The capture-order file supports a per-stream promise but not a
-stream-major one, and the event-time file breaks the per-stream promise because
-frame 4's clock stepped back.
+In the first table, read a row as "a file laid out this way" and a column as "the
+promise". Only the zeros justify one. The capture-order file supports a per-stream
+promise but not a stream-major one, and the event-time file breaks the per-stream
+promise because frame 4's clock stepped back.
 
-The count is a check on one file read in file order. It says nothing about a
+The second table counts invalid rows in packet-level files sorted by event time.
+Repeating frame `a3` leaves that order intact, and only the identity check sees
+it.
+
+The order count is a check on one file read in file order. It says nothing about a
 reader that splits the file across workers, and nothing about the next export.
 
 ## Example: sorting an export
@@ -328,8 +372,9 @@ Linux:
 
 ## Limitations
 
-- **Uniqueness is not enforced.** `pkts` has no primary key. `out_of_order`
-  counts a duplicate or `NULL` frame number, so it also serves as that check.
+- **Uniqueness is not enforced.** `pkts` has no primary key, and neither sorting
+  nor an order check finds every repeated frame number. Check
+  `(capture_id, frame_number)` itself, as `invalid_packets` does.
 - **Only DuckDB's reader was tested.** Whether another engine returns one file's
   rows in file order is that engine's contract, not this one's.
 - **The Parquet file does not record its sort key.** Remora writes no sort

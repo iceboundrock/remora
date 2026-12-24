@@ -656,7 +656,6 @@ def build_oid() -> bytes:
     return pcap_file(frames, base_ts=1700000500)
 
 
-# Destination ports and source hosts build_bulk_tcp cycles through, in order.
 #: The classic pcap header with the nanosecond magic: ``pcap_record``'s second
 #: argument is then nanoseconds rather than microseconds.
 PCAP_NS_GLOBAL_HEADER: bytes = struct.pack("<I", 0xA1B23C4D) + PCAP_GLOBAL_HEADER[4:]
@@ -692,6 +691,7 @@ def build_ordering() -> bytes:
     )
 
 
+# Destination ports and source hosts build_bulk_tcp cycles through, in order.
 # Ten hosts and four ports, so a host selects a tenth of the capture, a port a
 # quarter, and a (host, port) conjunction a twentieth — known fractions the
 # benchmark asserts against rather than trusting.

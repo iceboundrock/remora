@@ -178,6 +178,24 @@ class TestLogicalOrders:
             assert frames(con, by_time) == [4, 1, 2, 3, 5, 6]
         assert tied == [([1, 2],), ([5, 6],)]
 
+    def test_event_time_order_does_not_prove_unique_packets(
+        self, tmp_path: Path, con: DuckDBPyConnection
+    ) -> None:
+        """A repeated frame number at a later time leaves every event-time key distinct."""
+        repeated = LINES[2].replace("11.000000000", "14.000000000")
+        path = build(tmp_path, "repeated", [LINES[0], LINES[2], repeated])
+        exported = export(path, tmp_path / "repeated.parquet")
+        not_ascending = (
+            "SELECT count(*) FILTER (WHERE previous >= current) FROM (SELECT "
+            "row(frame_time, frame_number) AS current, lag(row(frame_time, frame_number)) "
+            "OVER (ORDER BY file_row_number) AS previous "
+            "FROM read_parquet(?, file_row_number = true))"
+        )
+        assert physical_frames(con, exported) == [1, 3, 3]
+        assert frames(con, not_ascending, str(exported)) == [0]
+        repeats = f"SELECT frame_number FROM '{exported}' GROUP BY ALL HAVING count(*) > 1"
+        assert frames(con, repeats) == [3]
+
     def test_filtered_frames_keep_their_numbers(self, tmp_path: Path) -> None:
         path = build(tmp_path, "filtered", [LINES[1], LINES[5]])
         with Workspace(path) as ws:
@@ -239,12 +257,33 @@ class TestDataTypes:
         text = DOC.read_text(encoding="utf-8")
         for label, ftype in (
             ("`frame_time`", "FT_ABSOLUTE_TIME"),
-            ("Stream index, `frame.len`", "FT_UINT32"),
+            ("`pkts.tcp_stream`, `pkts.udp_stream`, `frame.len`", "FT_UINT32"),
             ("IPv4 address", "FT_IPv4"),
             ("IPv6 address", "FT_IPv6"),
             ("MAC address", "FT_ETHER"),
         ):
             assert f"| {label} | `{column_sql_type(ftype)}`" in text, label
+
+    def test_stream_index_is_unsigned_per_packet_and_signed_in_the_rollup(
+        self, ws_path: Path, tmp_path: Path
+    ) -> None:
+        pq = pytest.importorskip("pyarrow.parquet")
+        text = DOC.read_text(encoding="utf-8")
+        with Workspace(ws_path, mode="rw") as ws:
+            ws.build_streams()
+            for table, columns, stored, exported in (
+                ("pkts", ["tcp_stream", "udp_stream", "frame_len"], "UINTEGER", "uint32"),
+                ("streams", ["stream_id"], "BIGINT", "int64"),
+            ):
+                schema = pq.read_schema(ws.export_parquet(table, tmp_path / f"{table}.parquet"))
+                with ws.read() as con:
+                    live = {
+                        row[0]: row[1] for row in con.execute(f"DESCRIBE main.{table}").fetchall()
+                    }
+                assert {live[column] for column in columns} == {stored}
+                assert {str(schema.field(column).type) for column in columns} == {exported}
+        assert "`pkts.udp_stream`, `frame.len` | `UINTEGER` | `uint32` |" in text
+        assert "| `streams.stream_id` | `BIGINT` | `int64` |" in text
 
     def test_missing_ids_are_null_and_zero_is_a_stream(self, ws_path: Path) -> None:
         with Workspace(ws_path) as ws, ws.read() as con:
