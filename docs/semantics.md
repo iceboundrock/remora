@@ -100,7 +100,7 @@ applied at **SQL compile time** by `compile_sql`.
 The last two rows are grab-bags of dialect-specific constructs that never reach
 any backend — `Expr` refuses them at construction — so their RE2 column is
 informational, and mixed: RE2 in fact runs several of them. Measured on duckdb
-1.5.5, `(?i)abc`, `(?P<x>a)b`, `[[:alpha:]]+`, `\p{Greek}`, `\x{263A}`, `\Aabc`
+2.0.1, `(?i)abc`, `(?P<x>a)b`, `[[:alpha:]]+`, `\p{Greek}`, `\x{263A}`, `\Aabc`
 and `\v` all compile, while `(?<name>…)`, `(?(1)…)`, `(?|…)` and `\h` are
 refused. In every other row a ❌ in the RE2 column means "RE2 cannot run it",
 which is the criterion `compile_sql` refuses on.

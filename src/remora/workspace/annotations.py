@@ -145,7 +145,7 @@ duckdb only for typing and stays importable without it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 from remora.workspace.errors import WorkspaceError
@@ -435,7 +435,7 @@ def add_annotation(
     _check_target_protocol(scope, protocol)
     if not key:
         raise ValueError("an annotation key must not be empty")
-    stamp = datetime.now(timezone.utc) if created_at is None else created_at
+    stamp = datetime.now(UTC) if created_at is None else created_at
     annotation_id = _allocate_annotation_id(con)
     con.execute(
         "INSERT INTO main.annotations "

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -332,7 +332,7 @@ class TestCreateSchema:
         assert set(read_pkts_columns(con)) == {"frame_number", "frame_time"}
 
     def test_find_duplicate_row_keys(self, con: DuckDBPyConnection) -> None:
-        stamp = datetime(2026, 8, 18, tzinfo=timezone.utc)
+        stamp = datetime(2026, 8, 18, tzinfo=UTC)
         con.executemany(
             "INSERT INTO main.pkts (frame_number, frame_time) VALUES (?, ?)",
             [[1, stamp], [2, stamp], [2, stamp], [3, stamp], [3, stamp], [None, stamp]],
@@ -340,7 +340,7 @@ class TestCreateSchema:
         assert find_duplicate_row_keys(con) == (1, [2, 3])
 
     def test_find_duplicate_row_keys_bounds_its_examples(self, con: DuckDBPyConnection) -> None:
-        stamp = datetime(2026, 8, 18, tzinfo=timezone.utc)
+        stamp = datetime(2026, 8, 18, tzinfo=UTC)
         con.executemany(
             "INSERT INTO main.pkts (frame_number, frame_time) VALUES (?, ?)",
             [[n, stamp] for n in range(1, 11) for _ in range(2)],
@@ -348,7 +348,7 @@ class TestCreateSchema:
         assert find_duplicate_row_keys(con, limit=3) == (0, [1, 2, 3])
 
     def test_find_duplicate_row_keys_clean_table(self, con: DuckDBPyConnection) -> None:
-        stamp = datetime(2026, 8, 18, tzinfo=timezone.utc)
+        stamp = datetime(2026, 8, 18, tzinfo=UTC)
         con.executemany(
             "INSERT INTO main.pkts (frame_number, frame_time) VALUES (?, ?)",
             [[1, stamp], [2, stamp], [3, stamp]],
@@ -452,7 +452,7 @@ class TestSchemaVersion:
         second.close()
 
 
-UTC_NOW = datetime(2026, 8, 8, 12, 30, 45, 123456, tzinfo=timezone.utc)
+UTC_NOW = datetime(2026, 8, 8, 12, 30, 45, 123456, tzinfo=UTC)
 
 
 class TestAliasScopedCatalogReads:
@@ -580,7 +580,7 @@ class TestFieldRegistry:
     def test_timestamp_comes_back_as_aware_utc(self, con: DuckDBPyConnection) -> None:
         register_fields(con, sample_fields())
         stored = read_fields(con)[0].materialized_at
-        assert stored.tzinfo is timezone.utc
+        assert stored.tzinfo is UTC
         assert stored == UTC_NOW
 
     def test_ordered_by_abbrev(self, con: DuckDBPyConnection) -> None:

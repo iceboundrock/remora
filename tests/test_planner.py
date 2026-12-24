@@ -8,7 +8,7 @@ asserted on directly and its residual predicate is evaluated against
 from __future__ import annotations
 
 import dataclasses
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from ipaddress import IPv4Address
 
 import pytest
@@ -36,7 +36,7 @@ TIME = FieldRef[datetime]("frame.time", "FT_ABSOLUTE_TIME", False)
 PORT_BYTES = FieldRef[bytes]("tcp.port", "FT_BYTES", True)
 OID_NAME = FieldRef[str]("snmp.name", "FT_OID", True)
 
-JULY_2021 = datetime(2021, 7, 1, tzinfo=timezone.utc)  # epoch 1625097600
+JULY_2021 = datetime(2021, 7, 1, tzinfo=UTC)  # epoch 1625097600
 
 # The DF_* golden display-filter strings asserted below live in
 # dfilter_corpus.py (with PLANNER_DFILTER_GOLDENS, which feeds them to a real

@@ -22,11 +22,11 @@ import shutil
 import struct
 import sys
 from collections.abc import Callable, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import assert_type
 
 import pytest
-from typing_extensions import assert_type
 
 from remora import IP, Capture
 from remora.expr import Expr
@@ -50,7 +50,7 @@ FRAME_NUMBER = FieldRef[int]("frame.number", "FT_UINT32", False)
 
 
 def _utc(seconds: int, micros: int = 0) -> datetime:
-    return datetime.fromtimestamp(seconds, tz=timezone.utc).replace(microsecond=micros)
+    return datetime.fromtimestamp(seconds, tz=UTC).replace(microsecond=micros)
 
 
 #: sample.pcap's three frames arrive one second apart from epoch 1700000000.

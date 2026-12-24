@@ -36,7 +36,7 @@ without re-dissecting the capture each time.
 
 ### Prerequisites
 
-- Python 3.10 or later. CI tests Python 3.10–3.14 on Linux and Python 3.12 on Windows.
+- Python 3.13 or later. CI tests Python 3.13 and 3.14 on Linux and Python 3.13 on Windows.
 - [tshark](https://www.wireshark.org/download.html) from a
   [supported release series](#supported-wiresharktshark-versions), installed and on `PATH`.
   Alternatively, set `TSHARK` or pass `tshark="/path/to/tshark"` to `Capture`.
@@ -226,8 +226,11 @@ materialized. The SQL backend refuses some expressions that `Capture` supports,
 and materialization filters must be fully pushable to tshark. See the [workspace guide](docs/workspace.md) for reuse,
 locking, exports, streams, annotations, and cross-capture analysis.
 
-DuckDB is optional. PyArrow is a separate optional dependency needed for
-`Query.arrow()`, not for the Parquet export above; install both with
+DuckDB is optional, and the workspace needs DuckDB 2.0 or later. A workspace
+created on DuckDB 2.x cannot be opened by DuckDB 1.x; see
+[DuckDB versions](docs/workspace.md#duckdb-versions-and-the-file-format).
+PyArrow is a separate optional dependency needed for `Query.arrow()`, not for
+the Parquet export above; install both with
 `python -m pip install './remora[workspace,arrow]'` from the checkout's parent.
 
 ## Protocol extensions
@@ -303,7 +306,7 @@ uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy --strict src tests
-uv run mypy --strict --python-version 3.12 .github/scripts/check_stub_resolution.py
+uv run mypy --strict .github/scripts/check_stub_resolution.py
 ```
 
 Some tests require a real tshark; use `uv run pytest -m "not integration"` to

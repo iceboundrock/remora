@@ -20,7 +20,7 @@ than reimplemented, so a run here and a run inside
 library is needed beyond the checkout itself, so the runners in
 ``codegen-arch-verify.yml`` need no virtualenv.
 
-Usage: ``python3 .github/scripts/codegen_arch_probe.py [out.txt]``
+Usage: ``uv run --no-project .github/scripts/codegen_arch_probe.py [out.txt]``
 """
 
 from __future__ import annotations

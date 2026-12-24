@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address, IPv6Address
 from uuid import UUID
 
@@ -339,15 +339,15 @@ class TestKeptAsStr:
 class TestAbsoluteTime:
     def test_epoch_seconds_with_nanoseconds_truncates_to_micros(self) -> None:
         value = convert("FT_ABSOLUTE_TIME", "1625097600.123456789")
-        assert value == datetime(2021, 7, 1, 0, 0, 0, 123456, tzinfo=timezone.utc)
+        assert value == datetime(2021, 7, 1, 0, 0, 0, 123456, tzinfo=UTC)
 
     def test_result_is_aware_utc(self) -> None:
         value = convert("FT_ABSOLUTE_TIME", "1625097600")
         assert isinstance(value, datetime)
-        assert value.tzinfo == timezone.utc
+        assert value.tzinfo == UTC
 
     def test_integer_seconds(self) -> None:
-        assert convert("FT_ABSOLUTE_TIME", "0") == datetime(1970, 1, 1, tzinfo=timezone.utc)
+        assert convert("FT_ABSOLUTE_TIME", "0") == datetime(1970, 1, 1, tzinfo=UTC)
 
     @pytest.mark.parametrize(
         ("raw", "expected"),
@@ -355,15 +355,15 @@ class TestAbsoluteTime:
             # What tshark 4.6.9 prints in -T fields for a frame stamped 0.5 s
             # before the epoch, where -T ek prints 1969-12-31T23:59:59.5Z: the
             # whole seconds are signed and the fraction is added to them.
-            ("-1.500000000", datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=timezone.utc)),
-            ("-1.000000000", datetime(1969, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
-            ("-3.250000000", datetime(1969, 12, 31, 23, 59, 57, 250000, tzinfo=timezone.utc)),
+            ("-1.500000000", datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=UTC)),
+            ("-1.000000000", datetime(1969, 12, 31, 23, 59, 59, tzinfo=UTC)),
+            ("-3.250000000", datetime(1969, 12, 31, 23, 59, 57, 250000, tzinfo=UTC)),
             # 1 ns before the epoch: truncating the added fraction lands on the
             # microsecond truncating ek's "23:59:59.999999999Z" lands on.
-            ("-1.999999999", datetime(1969, 12, 31, 23, 59, 59, 999999, tzinfo=timezone.utc)),
+            ("-1.999999999", datetime(1969, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)),
             # A "-" before a zero whole part can only be the fraction's sign.
-            ("-0.500000000", datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=timezone.utc)),
-            ("-.5", datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=timezone.utc)),
+            ("-0.500000000", datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=UTC)),
+            ("-.5", datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=UTC)),
         ],
     )
     def test_pre_epoch_reads_as_tshark_prints_it(self, raw: str, expected: datetime) -> None:
@@ -373,10 +373,10 @@ class TestAbsoluteTime:
     @pytest.mark.parametrize(
         ("literal", "expected"),
         [
-            ("-1.5", datetime(1969, 12, 31, 23, 59, 58, 500000, tzinfo=timezone.utc)),
-            ("-1", datetime(1969, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
-            ("-0.5", datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=timezone.utc)),
-            ("1.5", datetime(1970, 1, 1, 0, 0, 1, 500000, tzinfo=timezone.utc)),
+            ("-1.5", datetime(1969, 12, 31, 23, 59, 58, 500000, tzinfo=UTC)),
+            ("-1", datetime(1969, 12, 31, 23, 59, 59, tzinfo=UTC)),
+            ("-0.5", datetime(1969, 12, 31, 23, 59, 59, 500000, tzinfo=UTC)),
+            ("1.5", datetime(1970, 1, 1, 0, 0, 1, 500000, tzinfo=UTC)),
         ],
     )
     def test_pre_epoch_literal_is_a_signed_decimal(self, literal: str, expected: datetime) -> None:
@@ -399,13 +399,13 @@ class TestAbsoluteTime:
             convert("FT_ABSOLUTE_TIME", raw)
 
     def test_round_trip(self) -> None:
-        original = datetime(2021, 7, 1, 12, 34, 56, 789012, tzinfo=timezone.utc)
+        original = datetime(2021, 7, 1, 12, 34, 56, 789012, tzinfo=UTC)
         assert convert("FT_ABSOLUTE_TIME", f"{original.timestamp():.6f}") == original
 
 
 #: The instant every rendering in TestAbsoluteTimeRenderings names: what
 #: tshark prints for frame 1 of tests/data/sample.pcap (epoch 1700000000).
-_SAMPLE_FRAME_1 = datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc)
+_SAMPLE_FRAME_1 = datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
 
 
 class TestAbsoluteTimeRenderings:
@@ -448,18 +448,18 @@ class TestAbsoluteTimeRenderings:
     def test_result_is_utc_and_truncated_to_micros(self, raw: str) -> None:
         value = convert("FT_ABSOLUTE_TIME", raw)
         assert isinstance(value, datetime)
-        assert value.tzinfo == timezone.utc
+        assert value.tzinfo == UTC
         assert value == _SAMPLE_FRAME_1.replace(microsecond=123456)
 
     def test_pre_46_rendering_space_pads_a_single_digit_day(self) -> None:
         # tshark prints the day with %2d: "Nov  5", two spaces.
         value = convert("FT_ABSOLUTE_TIME", "Nov  5, 2023 00:00:05.500000000 UTC")
-        assert value == datetime(2023, 11, 5, 0, 0, 5, 500000, tzinfo=timezone.utc)
+        assert value == datetime(2023, 11, 5, 0, 0, 5, 500000, tzinfo=UTC)
 
     def test_null_is_the_zero_time(self) -> None:
         # The NTP display base prints the zero time as NULL in -T fields; -T ek
         # prints the same value as the epoch, so that is what NULL reads as.
-        assert convert("FT_ABSOLUTE_TIME", "NULL") == datetime(1970, 1, 1, tzinfo=timezone.utc)
+        assert convert("FT_ABSOLUTE_TIME", "NULL") == datetime(1970, 1, 1, tzinfo=UTC)
 
     @pytest.mark.parametrize("zone", ["MST", "MDT", "IST", "CET", "GMT", "America"])
     def test_a_pre_46_local_zone_abbreviation_is_refused(self, zone: str) -> None:
@@ -605,7 +605,7 @@ class TestCoerceLiteral:
         assert coerce_literal("FT_UINT32", 80) == 80
         assert coerce_literal("FT_BOOLEAN", True) is True
         assert coerce_literal("FT_ETHER", b"\x00\x01\x02\x03\x04\x05") == bytes(range(6))
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         assert coerce_literal("FT_ABSOLUTE_TIME", now) is now
 
     def test_int_widens_to_float_field(self) -> None:

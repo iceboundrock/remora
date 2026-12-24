@@ -15,10 +15,9 @@ import ast
 import pathlib
 from ipaddress import IPv4Address
 from types import ModuleType
-from typing import TypeVar, cast
+from typing import TypeVar, assert_type, cast
 
 import pytest
-from typing_extensions import assert_type
 
 from conftest import FakePacket
 from remora import values

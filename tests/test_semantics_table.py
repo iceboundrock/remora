@@ -16,7 +16,7 @@ an ``Expr`` comparison literal.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address, IPv6Address
 from typing import TypeAlias
 from uuid import UUID
@@ -93,7 +93,7 @@ class Case:
     together and requires the shared row set (issue #102)."""
 
 
-_MOMENT = datetime(2021, 7, 1, tzinfo=timezone.utc)  # epoch 1625097600
+_MOMENT = datetime(2021, 7, 1, tzinfo=UTC)  # epoch 1625097600
 
 #: dhcp.client_id.uuid in tests/fixtures/guid_eui64.pcap, as tshark prints it.
 _GUID_A = "33221100-5544-7766-8899-aabbccddeeff"
@@ -1095,7 +1095,7 @@ _SAMPLE_LITERALS: dict[type, LiteralValue] = {
     bytes: b"\x01",
     IPv4Address: IPv4Address("10.0.0.1"),
     IPv6Address: IPv6Address("2001:db8::1"),
-    datetime: datetime(2026, 1, 1, tzinfo=timezone.utc),
+    datetime: datetime(2026, 1, 1, tzinfo=UTC),
     timedelta: timedelta(seconds=1),
     UUID: UUID("ab30317f-1a78-4dc4-8ff8-24d0d3715d86"),
 }

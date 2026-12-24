@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any
 
@@ -396,7 +396,7 @@ class TestArgvClasses:
 
 class TestRecordAndStability:
     def test_record_stores_canonicalized_components(self, cap: Path) -> None:
-        stamp = datetime(2026, 8, 11, 12, 0, tzinfo=timezone.utc)
+        stamp = datetime(2026, 8, 11, 12, 0, tzinfo=UTC)
         record = make_cache_key(
             pcap=cap,
             fields=["ip.dst", "ip.src", "ip.dst"],
@@ -421,7 +421,7 @@ class TestRecordAndStability:
             tshark_version="4.6.7",
             argv=BASE_ARGV,
         )
-        assert record.created_at.tzinfo is timezone.utc
+        assert record.created_at.tzinfo is UTC
 
     def test_supplied_fingerprint_skips_the_file_read(
         self, cap: Path, monkeypatch: pytest.MonkeyPatch
@@ -523,7 +523,7 @@ class TestStorageRoundTrip:
             dfilter="tcp",
             tshark_version="4.6.7",
             argv=BASE_ARGV,
-            created_at=datetime(2026, 8, 11, 12, 0, tzinfo=timezone.utc),
+            created_at=datetime(2026, 8, 11, 12, 0, tzinfo=UTC),
         )
         con = duckdb.connect(str(tmp_path / "ws.duckdb"))
         try:
@@ -550,7 +550,7 @@ class TestStorageRoundTrip:
             dfilter='ip.host == "例え.jp"',
             tshark_version="4.6.7",
             argv=("tshark", "-r", "/捕获/测试.pcap", "-T", "fields", "-e", "ip.src"),
-            created_at=datetime(2026, 8, 11, 12, 0, tzinfo=timezone.utc),
+            created_at=datetime(2026, 8, 11, 12, 0, tzinfo=UTC),
         )
         assert "捕获" in record.pcap_path
         con = duckdb.connect(str(tmp_path / "ws-unicode.duckdb"))

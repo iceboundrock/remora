@@ -374,7 +374,6 @@ dev = [
     { name = "remora-telecom" },
     { name = "remora-wireless" },
     { name = "ruff" },
-    { name = "typing-extensions" },
 ]
 
 [package.metadata]
@@ -402,7 +401,6 @@ dev = [
     { name = "remora-telecom", editable = "packages/remora-telecom" },
     { name = "remora-wireless", editable = "packages/remora-wireless" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "typing-extensions", specifier = ">=4.4" },
 ]
 
 [[package]]

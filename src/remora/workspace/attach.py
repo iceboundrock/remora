@@ -142,7 +142,7 @@ _DUPLICATE_DATABASE_RE: Final[re.Pattern[str]] = re.compile(
 )
 """What DuckDB says when an ATTACH reuses a live database name.
 
-Measured on duckdb 1.5.5: ``Binder Error: Failed to attach database: database
+Measured on duckdb 2.0.1: ``Binder Error: Failed to attach database: database
 with name "peer" already exists``. Matched as text because this module never
 imports duckdb (it is annotated under ``TYPE_CHECKING`` only), so the exception
 *class* is not available to test against.

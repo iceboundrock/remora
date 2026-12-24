@@ -9,7 +9,7 @@ the quickstart.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -158,8 +158,8 @@ def abs_time_rows() -> list[tuple[str, str]]:
 
 #: What each "reads as" cell of the absolute-time table means.
 _ABS_TIME_READINGS = {
-    "the instant": datetime(2023, 11, 5, 0, 0, 5, 500000, tzinfo=timezone.utc),
-    "the epoch": datetime(1970, 1, 1, tzinfo=timezone.utc),
+    "the instant": datetime(2023, 11, 5, 0, 0, 5, 500000, tzinfo=UTC),
+    "the epoch": datetime(1970, 1, 1, tzinfo=UTC),
 }
 
 

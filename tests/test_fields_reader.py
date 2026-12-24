@@ -16,10 +16,9 @@ import shutil
 from collections.abc import Sequence
 from ipaddress import IPv4Address
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_type
 
 import pytest
-from typing_extensions import assert_type
 
 from remora.fields import FieldNotProjectedError, FieldRef, RawPacket
 from remora.reader.fields_reader import (

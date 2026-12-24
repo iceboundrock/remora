@@ -1587,10 +1587,11 @@ class Workspace:
         database with ``FILE_SHARE_DELETE`` (#85). A scanner holding the
         file for a moment, or a Windows or volume without POSIX rename
         semantics, makes the swap raise :class:`WorkspaceError` naming the
-        requirement, with the workspace unchanged. Access denied (Windows error 5) may mean missing delete
-        permission rather than a sharing conflict, so its original
-        :class:`PermissionError` propagates unchanged, as does any other
-        unclassified :class:`OSError` from the rename.
+        requirement, with the workspace unchanged. Access denied (Windows
+        error 5) may mean missing delete permission rather than a sharing
+        conflict, so its original :class:`PermissionError` propagates
+        unchanged, as does any other unclassified :class:`OSError` from the
+        rename.
 
         The copy runs on a read-write connection to the source and the
         swap happens while that connection is still open, so the source's

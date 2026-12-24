@@ -8,7 +8,7 @@ here: structural assertions, deliberately fake fields, and error paths.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -78,7 +78,7 @@ class TestFallbacksAndErrors:
 
 class TestUnsupported:
     def test_datetime_comparison_raises_unsupported(self) -> None:
-        moment = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        moment = datetime(2026, 1, 1, tzinfo=UTC)
         with pytest.raises(UnsupportedExprError, match="time comparisons"):
             compile_dfilter(TIME >= moment)  # noqa: SIM300
 
@@ -121,7 +121,7 @@ class TestExtendedOperatorErrors:
             compile_dfilter(SRC.in_(["not-an-ip"]))
 
     def test_time_membership_raises_unsupported(self) -> None:
-        moment = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        moment = datetime(2026, 1, 1, tzinfo=UTC)
         with pytest.raises(UnsupportedExprError, match="time comparisons"):
             compile_dfilter(TIME.in_([moment]))
 

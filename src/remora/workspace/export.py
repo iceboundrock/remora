@@ -54,7 +54,7 @@ The FT_IPv6 caveat
 :mod:`remora.workspace.types` documents that DuckDB exports ``UHUGEINT``
 through **Arrow** as ``decimal128(38, 0)`` read as signed, so an address above
 2^127 comes back two's-complement negative — wrong, but re-interpretable
-mod 2^128. The **Parquet** writer is worse: on duckdb 1.5.5 it writes
+mod 2^128. The **Parquet** writer is worse: on duckdb 2.0.1 it writes
 ``UHUGEINT`` (and ``HUGEINT``) as a ``double``, which has 53 bits of mantissa
 against 128 bits of address, so the value is not recoverable at all —
 ``7fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff`` and ``8000::`` land on the *same*

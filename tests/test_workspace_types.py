@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from ipaddress import IPv4Address, IPv6Address
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -35,7 +35,7 @@ SAMPLES: dict[str, Any] = {
     "FT_ETHER": b"\xaa\xbb\xcc\xdd\xee\xff",
     "FT_BYTES": b"\x00\x01\x02",
     "FT_BOOLEAN": True,
-    "FT_ABSOLUTE_TIME": datetime(2026, 8, 9, 1, 2, 3, 123456, tzinfo=timezone.utc),
+    "FT_ABSOLUTE_TIME": datetime(2026, 8, 9, 1, 2, 3, 123456, tzinfo=UTC),
     "FT_RELATIVE_TIME": timedelta(seconds=1, microseconds=500000),
     "FT_DOUBLE": 1.5,
     "FT_FLOAT": 1.5,
@@ -291,11 +291,11 @@ class TestTimestampPolicy:
 
     def test_decode_retags_as_utc(self) -> None:
         assert from_db_timestamp(datetime(2026, 8, 9, 1, 2, 3)) == datetime(
-            2026, 8, 9, 1, 2, 3, tzinfo=timezone.utc
+            2026, 8, 9, 1, 2, 3, tzinfo=UTC
         )
 
     def test_round_trip_is_identity_for_aware_utc(self) -> None:
-        value = datetime(2026, 8, 9, 1, 2, 3, 123456, tzinfo=timezone.utc)
+        value = datetime(2026, 8, 9, 1, 2, 3, 123456, tzinfo=UTC)
         assert from_db_timestamp(to_db_timestamp(value)) == value
 
 

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from ipaddress import IPv4Address
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_type
 
 import pytest
-from typing_extensions import assert_type
 
 import remora.capture as capture_module
 from dfilter_corpus import DF_PORT, DF_SRC, DF_SRC_AND_PORT
@@ -54,7 +53,7 @@ FIELDS_VERSION = "4.6.0"
 FRAME_TIME = FieldRef[datetime]("frame.time_epoch", "FT_ABSOLUTE_TIME", False)
 
 #: The instant the fields-mode fixture rows straddle, to the nanosecond.
-_JULY_2021 = datetime(2021, 7, 1, tzinfo=timezone.utc)
+_JULY_2021 = datetime(2021, 7, 1, tzinfo=UTC)
 
 
 class FakeProcess:

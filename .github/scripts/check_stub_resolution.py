@@ -25,11 +25,8 @@ workspace, the `wheels` job in a venv built from the wheels.
 One module per extras distribution, so a marker missing from any single
 distribution fails here rather than riding on its siblings'.
 
-Run under `mypy --strict --python-version 3.12`: this repo's pyproject pins mypy
-to python_version 3.10, where `typing.assert_type` does not exist, and
-typing_extensions is not a dependency of the built wheels. `--python-version`
-only selects typeshed semantics, so the interpreter mypy itself runs on may be
-any version the CI matrix uses.
+Run under `mypy --strict` from the repository root, so that both layouts are
+checked with the `python_version` this repo's pyproject pins.
 """
 
 from typing import assert_type

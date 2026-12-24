@@ -62,7 +62,6 @@ dev = [
     "pyarrow>=16",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
-    "typing-extensions>=4.4",
     "remora-wireless",
     "remora-industrial",
     "remora-telecom",
@@ -99,7 +98,10 @@ select = [
     "D",   # pydocstyle — public API docstrings (issue #24)
 ]
 # D105/D107: magic methods and __init__ are documented at class level.
-ignore = ["D105", "D107"]
+# UP040/UP046: PEP 695 syntax would change the public typing API, not just its
+# spelling. typing.get_args() returns () for a `type` alias, and an inferred
+# type parameter makes the invariant FieldRef[T] covariant.
+ignore = ["D105", "D107", "UP040", "UP046"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

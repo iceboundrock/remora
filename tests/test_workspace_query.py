@@ -18,13 +18,12 @@ import re
 import sys
 import warnings
 from collections.abc import Iterator, Mapping, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_type
 
 import pytest
-from typing_extensions import assert_type
 
 import remora.workspace.materialize as materialize_module
 import remora.workspace.query as query_module
@@ -65,7 +64,7 @@ FRAME_NUMBER_ALT = FieldRef[int]("frame.number", "FT_FRAMENUM", False)
 FRAME_TIME = FieldRef[datetime]("frame.time", "FT_ABSOLUTE_TIME", False)
 FRAME_TIME_EPOCH = FieldRef[datetime]("frame.time_epoch", "FT_ABSOLUTE_TIME", False)
 
-BASE_TIME = datetime(2023, 11, 14, 22, 15, tzinfo=timezone.utc)
+BASE_TIME = datetime(2023, 11, 14, 22, 15, tzinfo=UTC)
 
 #: tcp_mixed.pcap's five frames, as raw tshark occurrences. Frame 5 is ARP (no
 #: ip.*, no tcp.*), so it exercises absent scalar and absent multi at once.
@@ -343,7 +342,7 @@ class TestRowAccess:
         assert number == 1
         assert stamp == BASE_TIME + timedelta(seconds=1)
         assert stamp is not None
-        assert stamp.tzinfo is timezone.utc
+        assert stamp.tzinfo is UTC
 
     def test_scalar_accessor_refuses_a_multi_field(self, ws: Workspace) -> None:
         row = next(iter(ws.query()))
@@ -389,7 +388,7 @@ class TestRowKeyIsReachableByReference:
         assert_type(stamp, datetime | None)
         assert stamp == BASE_TIME + timedelta(seconds=1)
         assert stamp is not None
-        assert stamp.tzinfo is timezone.utc
+        assert stamp.tzinfo is UTC
         assert stamp == row.frame_time
 
     def test_either_ftype_spelling_of_frame_number_works(self, ws: Workspace) -> None:

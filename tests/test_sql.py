@@ -7,7 +7,7 @@ absent. Execution against a real DuckDB lives in tests/test_sql_duckdb.py.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from ipaddress import IPv4Address, IPv6Address, ip_network
 from typing import Any, Final
 
@@ -60,7 +60,7 @@ class TestScalarComparisons:
         assert result.params == (64,)
 
     def test_timestamps_are_encoded_to_naive_utc(self) -> None:
-        moment = datetime(2021, 7, 1, tzinfo=timezone.utc)
+        moment = datetime(2021, 7, 1, tzinfo=UTC)
         result = compile_sql(TIME >= moment)  # noqa: SIM300
         assert result.sql == '"frame_time" >= ?'
         assert result.params == (datetime(2021, 7, 1),)

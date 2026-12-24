@@ -117,10 +117,10 @@ def explain_rename_error(winerror: int | None, dst: Path) -> str | None:
     ``ERROR_SHARING_VIOLATION`` means a handle on ``dst`` was opened without
     delete sharing, such as a scanner that has the file for a moment.
     ``ERROR_INVALID_PARAMETER`` and ``ERROR_NOT_SUPPORTED`` mean this Windows
-    or volume cannot perform a POSIX-semantics rename at all. Both leave the workspace unchanged, and
-    the message says so. Any other code — including ``None`` — returns
-    ``None``, and the caller re-raises the original error. In particular,
-    ``ERROR_ACCESS_DENIED`` (5) does not establish a sharing conflict: it can
+    or volume cannot perform a POSIX-semantics rename at all. Both leave the
+    workspace unchanged, and the message says so. Any other code — including
+    ``None`` — returns ``None``, and the caller re-raises the original error.
+    In particular, ``ERROR_ACCESS_DENIED`` (5) does not establish a sharing conflict: it can
     also mean missing delete permission on the file and its directory, so
     the original :class:`PermissionError` propagates unchanged.
 
