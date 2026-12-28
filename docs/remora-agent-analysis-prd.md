@@ -20,7 +20,7 @@ Users give an existing agent a local packet capture and a troubleshooting questi
 
 ### Existing capabilities and boundaries
 
-The [Remora README](https://github.com/iceboundrock/remora#readme) describes typed Python fields, lazy queries, tshark filter pushdown, and optional DuckDB workspaces. The diagnostics, skills, reports, and interfaces below are proposals. Within the [M6 evaluation](https://github.com/iceboundrock/remora/issues/167), the [LTSeq adapter](https://github.com/iceboundrock/remora/issues/180) requires a separate decision. Initial acceptance must pass without LTSeq.
+The [Remora README](https://github.com/iceboundrock/remora#readme) describes typed Python fields, lazy queries, tshark filter pushdown, and optional DuckDB workspaces. The diagnostics, skills, reports, and interfaces below are proposals. Within the [M6 evaluation](https://github.com/iceboundrock/remora/issues/167), the [SeqFrame adapter](https://github.com/iceboundrock/remora/issues/180) requires a separate decision. Initial acceptance must pass without SeqFrame.
 
 ## 2. Scope
 

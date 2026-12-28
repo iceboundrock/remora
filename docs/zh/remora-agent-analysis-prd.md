@@ -19,7 +19,7 @@
 
 ### 现有基础与边界
 
-[Remora README](https://github.com/iceboundrock/remora#readme) 描述了 Python 类型化字段、惰性查询、tshark 过滤下推和可选 DuckDB Workspace。本文中的诊断工具、Skills、报告及接口均为提案。沿用 [M6 评估范围](https://github.com/iceboundrock/remora/issues/167)，[LTSeq 适配器](https://github.com/iceboundrock/remora/issues/180) 仍需独立决策。首版在未安装 LTSeq 时也必须通过验收。
+[Remora README](https://github.com/iceboundrock/remora#readme) 描述了 Python 类型化字段、惰性查询、tshark 过滤下推和可选 DuckDB Workspace。本文中的诊断工具、Skills、报告及接口均为提案。沿用 [M6 评估范围](https://github.com/iceboundrock/remora/issues/167)，[SeqFrame 适配器](https://github.com/iceboundrock/remora/issues/180) 仍需独立决策。首版在未安装 SeqFrame 时也必须通过验收。
 
 ## 2. 产品范围
 
