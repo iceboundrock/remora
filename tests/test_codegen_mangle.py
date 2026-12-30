@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from remora.codegen.mangle import mangle_field
+from wireseq.codegen.mangle import mangle_field
 
 
 class TestParentStripping:

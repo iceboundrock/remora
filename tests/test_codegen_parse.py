@@ -5,14 +5,14 @@ from __future__ import annotations
 import keyword
 from pathlib import Path
 
-from remora.codegen.mangle import mangle_field
-from remora.codegen.parse import (
+from wireseq.codegen.mangle import mangle_field
+from wireseq.codegen.parse import (
     FieldDef,
     FieldDictionary,
     Protocol,
     parse_fields_dump,
 )
-from remora.proto import DNS, ETH, IP, TCP, UDP
+from wireseq.proto import DNS, ETH, IP, TCP, UDP
 
 P_DNS = "P\tDomain Name System\tdns"
 F_DNS_QRY_NAME = "F\tName\tdns.qry.name\tFT_STRING\tdns\t\t0x0\tQuery Name"

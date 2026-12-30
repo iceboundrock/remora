@@ -21,11 +21,11 @@ question differently from the pcap path is regex, and there it raises rather
 than answering. Two constructs are refused outright for the same reason —
 a `matches` pattern RE2 cannot run, and `contains` on a `BLOB` column.
 
-Install it with the `workspace` extra — `pip install 'remora[workspace]'`, which
-adds duckdb 2.0 or later; like the rest of remora, it needs Python 3.13 or later
+Install it with the `workspace` extra — `pip install 'wireseq[workspace]'`, which
+adds duckdb 2.0 or later; like the rest of wireseq, it needs Python 3.13 or later
 on Linux or macOS. Native Windows is not supported or tested, and WSL 2 is
 untested and unsupported.
-`remora.workspace` is import-pure: importing it never imports
+`wireseq.workspace` is import-pure: importing it never imports
 duckdb, which only loads when a connection is actually opened.
 
 ## Quickstart
@@ -37,8 +37,8 @@ Materialize a capture, query the columns, export a table:
      marker must sit on its own line immediately above its ```python fence. -->
 <!-- ci:run -->
 ```python
-from remora import IP, TCP
-from remora.workspace import Workspace
+from wireseq import IP, TCP
+from wireseq.workspace import Workspace
 
 with Workspace("capture.duckdb", mode="rw") as ws:
     result = ws.materialize("capture.pcap", [IP.src, IP.dst, TCP.port])
@@ -154,22 +154,22 @@ another component already owns them:
 #74 changed the column separator from `0x1f` to `0x0b` so that a value carrying
 a control byte can no longer break the column framing. Because the whole argv is
 hashed, that changes the cache key of every projection: a workspace materialized
-by an earlier remora refuses reuse with `MaterializationMismatchError` naming
+by an earlier wireseq refuses reuse with `MaterializationMismatchError` naming
 the argv, and has to be re-materialized into a fresh workspace file.
 
 This was chosen deliberately over carving the separator arguments out of the
 key. The escaping and the framing are what turn tshark's bytes into the values
-that land in a column, so two remoras that frame differently do not necessarily
+that land in a column, so two wireseq versions that frame differently do not necessarily
 store the same thing — exempting them would be the same class of mistake as
 ignoring `-d`. A loud refusal costs one rematerialization; a silent hit would
 cost trust in the cache.
 
 ### A parser change can change what a stored value means
 
-The cache key describes what tshark printed, not what remora made of it. Issue
+The cache key describes what tshark printed, not what wireseq made of it. Issue
 #117 changed how a pre-1970 time with a fraction is read from tshark's
 epoch-seconds text: tshark prints the instant half a second before the epoch as
-`-1.500000000`, meaning -1 s plus 0.5 s, and earlier remoras read it as
+`-1.500000000`, meaning -1 s plus 0.5 s, and earlier wireseq versions read it as
 -1.5 s, one second early. Every workspace stores `frame.time_epoch` as
 `frame_time`, and the argv and tshark version are unchanged, so a workspace
 written before the fix would still match a fresh request as a hit, or be
@@ -195,7 +195,7 @@ The workspace needs DuckDB 2.0 or later. **A workspace created on DuckDB 2.x
 cannot be opened by DuckDB 1.x**: duckdb 1.5.6 refuses one written by 2.0.1 with
 an `IOException` about the file's version number.
 
-A workspace created on 1.x does not need to be rebuilt. Remora's own layout is
+A workspace created on 1.x does not need to be rebuilt. Wireseq's own layout is
 the same on both, so its schema version did not change. Measured with a
 workspace created on duckdb 1.5.6 and opened on 2.0.1:
 
@@ -239,9 +239,9 @@ decides:
 
 <!-- ci:typecheck -->
 ```python
-from remora import IP, TCP
-from remora.proto import UDP
-from remora.workspace import MaterializationMismatchError, Workspace
+from wireseq import IP, TCP
+from wireseq.proto import UDP
+from wireseq.workspace import MaterializationMismatchError, Workspace
 
 with Workspace("capture.duckdb", mode="rw") as ws:
     first = ws.materialize("capture.pcap", [IP.src, TCP.port])
@@ -304,8 +304,8 @@ is held for the body of the `with`, not for the statement.
 
 <!-- ci:typecheck -->
 ```python
-from remora import IP
-from remora.workspace import Workspace
+from wireseq import IP
+from wireseq.workspace import Workspace
 
 # Read-mostly: the default, and the one that lets other processes read too.
 with Workspace("capture.duckdb") as ws:
@@ -355,8 +355,8 @@ blocks the file keeps forever. `compact()` is what reclaims those: it rewrites
 every schema, table and row into a temp database beside the workspace and swaps
 it in atomically by renaming over the open original with `os.replace`. Each
 compact first creates its own staging directory beside the workspace,
-`remora-compact-<16 hex digits>`, under a name nothing else holds, with a
-`remora-compact` marker file inside that names the workspace. The name does not
+`wireseq-compact-<16 hex digits>`, under a name nothing else holds, with a
+`wireseq-compact` marker file inside that names the workspace. The name does not
 depend on the workspace's, so a workspace whose name is close to the filesystem's
 255-byte limit compacts too, and the marker, not the name, says which workspace a
 staging directory belongs to. The temp is written inside it as `compact.duckdb`,
@@ -381,15 +381,15 @@ failure or success, and its own temp and `.wal` when it fails before the swap.
 And, once it holds the lock (so no compact of this workspace is in flight), a
 staging directory an earlier compact of the same
 workspace was killed before removing: a real directory at an exact
-`remora-compact-<16 hex digits>` name, owned by this user, holding the marker
+`wireseq-compact-<16 hex digits>` name, owned by this user, holding the marker
 naming this workspace and nothing but the files a compact puts there. Anything
 else beside the workspace is left alone, whatever its name: a symlink, another
 program's file or directory, another workspace (even one named like a staging
 directory), or a staging directory with anything extra in it. That includes the
 `<name>.compacting` and `<name>.compacting.wal` an interrupted compact by a
-remora older than #147 left; nothing proves they are compact's, so delete them
-by hand. The same goes for a staging directory left by a remora from before #189,
-whose marker does not record the claim.
+wireseq older than #147 left; nothing proves they are compact's, so delete them
+by hand. The same goes for a `remora-compact-<16 hex digits>` staging directory: the
+project was called Remora before #198, and compact does not look for the old name.
 
 | Property | Behaviour |
 | --- | --- |
@@ -420,7 +420,7 @@ rows sit in it, readable by any local user, until the next checkpoint (by
 default when the connection closes). A file that a crash leaves behind stays
 that way.
 
-remora cannot fix this from outside DuckDB. Nothing runs between DuckDB creating
+wireseq cannot fix this from outside DuckDB. Nothing runs between DuckDB creating
 the `.wal` and writing rows into it, a `chmod` afterwards does not revoke a
 descriptor another user opened in between, and changing the process `umask` is
 process-wide and not thread-safe. It is a DuckDB limitation, tracked in #147;
@@ -429,12 +429,12 @@ failing the day a DuckDB release creates the `.wal` with the database's mode.
 
 So keep a sensitive workspace in a directory only its owner can enter, such as
 `0o700`. That covers the database, both `.wal` sidecars, `compact()`'s temp and
-anything a crash leaves behind. remora never changes that directory's
+anything a crash leaves behind. wireseq never changes that directory's
 permissions: it is yours to set.
 
 ## Parquet export
 
-Parquet is remora's **export** format, never its storage format. The live
+Parquet is wireseq's **export** format, never its storage format. The live
 workspace stays DuckDB-native because it is *mutable* (annotations are the whole
 reason); Parquet is how a table leaves for delivery, archival, or a downstream
 Spark/Athena load. Importing Parquet back in and partitioned dataset layouts are
@@ -444,7 +444,7 @@ The whole export is one DuckDB `COPY … TO … (FORMAT PARQUET)` statement, so 
 table of any size streams to disk without a row passing through Python. It is a
 *read*: it works in `mode="ro"` and never opens a write connection. pyarrow is
 **not** needed — that is only for `Query.arrow()`, which is the separate
-`remora[arrow]` extra.
+`wireseq[arrow]` extra.
 
 Three tables are exportable, and the set is closed — a table name cannot be a
 bound parameter, so anything else is refused rather than escaped:
@@ -514,8 +514,8 @@ compared against the operator set the shared semantics table
 (`tests/test_semantics_table.py`) actually runs through all three backends. Its
 regex matrix is not parsed: what is checked there is that the doc names the real
 RE2 repeat limit and the real lookaround prefixes from
-`remora.compile.re2`, and quotes the portable-text guard condition
-`remora.compile.sql` emits, each read from the code rather than copied. So the
+`wireseq.compile.re2`, and quotes the portable-text guard condition
+`wireseq.compile.sql` emits, each read from the code rather than copied. So the
 table cannot drift; the matrix's prose around those constants can.
 
 This section says only what a cache-path user has to carry in their head; it does
@@ -532,7 +532,7 @@ at the leaf rather than over the subtree. So `TCP.port != 80` selects the same
 rows on a pcap and on a workspace, packets with no TCP layer included.
 
 **Regex.** `matches` reaches three different engines: PCRE2 (display filter),
-Python `re` over bytes (predicate), and Google RE2 over runes (DuckDB). Remora
+Python `re` over bytes (predicate), and Google RE2 over runes (DuckDB). Wireseq
 refuses rather than diverging, in two layers:
 
 - **Pattern side**, at SQL compile time: lookarounds, a bounded repeat above
@@ -556,9 +556,9 @@ it propagates as itself.
 
 <!-- ci:exec -->
 ```python
-from remora import IP, TCP
-from remora.expr import ValueRange
-from remora.proto import HTTP
+from wireseq import IP, TCP
+from wireseq.expr import ValueRange
+from wireseq.proto import HTTP
 
 # Identical row sets on both paths: no occurrence equals 80, absent field included.
 not_port_80 = TCP.port != 80
@@ -665,8 +665,8 @@ touches `pkts`. Materialize them up front:
 
 <!-- ci:exec -->
 ```python
-from remora.fields import FieldRef
-from remora.proto import IP, TCP, UDP
+from wireseq.fields import FieldRef
+from wireseq.proto import IP, TCP, UDP
 
 # frame.len has no generated protocol module (frame is not in codegen.toml's
 # protocol set), so name it directly.
@@ -736,8 +736,8 @@ remedy (`detach()` it), never as a raw duckdb exception.
 
 <!-- ci:typecheck -->
 ```python
-from remora import IP
-from remora.workspace import Workspace
+from wireseq import IP
+from wireseq.workspace import Workspace
 
 with Workspace("today.duckdb") as ws:
     ws.attach("yesterday.duckdb", "peer")

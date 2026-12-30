@@ -2,8 +2,8 @@
 
 The point of the cache path is that it answers the same question the pcap path
 answers. This suite materializes a capture into a workspace and then runs the
-*same* ``Expr`` through both surfaces — :class:`remora.Capture` over tshark and
-:class:`remora.workspace.Query` over DuckDB — comparing the selected frame
+*same* ``Expr`` through both surfaces — :class:`wireseq.Capture` over tshark and
+:class:`wireseq.workspace.Query` over DuckDB — comparing the selected frame
 numbers. It is a spot check by design: the exhaustive operator matrix lives
 next door in ``test_parity_matrix.py`` (issue #38), and the operator-level
 semantics are already pinned backend-to-backend in ``tests/test_sql_duckdb.py``.
@@ -25,16 +25,16 @@ from pathlib import Path
 
 import pytest
 
-# duckdb ships as the optional remora[workspace] extra, so a checkout without
+# duckdb ships as the optional wireseq[workspace] extra, so a checkout without
 # it skips cleanly, naming the install. In CI the skip is not allowed: the
-# REMORA_REQUIRE_DUCKDB guard in tests/conftest.py stops the run outright, the
-# mirror of the REMORA_REQUIRE_TSHARK escape hatch below.
-pytest.importorskip("duckdb", reason="duckdb not installed; pip install 'remora[workspace]'")
+# WIRESEQ_REQUIRE_DUCKDB guard in tests/conftest.py stops the run outright, the
+# mirror of the WIRESEQ_REQUIRE_TSHARK escape hatch below.
+pytest.importorskip("duckdb", reason="duckdb not installed; pip install 'wireseq[workspace]'")
 
-from remora import DNS, IP, TCP, Capture
-from remora.expr import Expr
-from remora.fields import FieldRef
-from remora.workspace import Query, Workspace
+from wireseq import DNS, IP, TCP, Capture
+from wireseq.expr import Expr
+from wireseq.fields import FieldRef
+from wireseq.workspace import Query, Workspace
 
 # No generated FRAME protocol class exists (frame is not in codegen.toml's
 # [generate].protocols), so the row key is referenced the way a user would have
@@ -45,13 +45,13 @@ FIXTURES_DIR = Path(__file__).resolve().parent.parent.parent / "fixtures"
 TCP_MIXED = FIXTURES_DIR / "tcp_mixed.pcap"
 DNS_MULTI = FIXTURES_DIR / "dns_multi.pcap"
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]

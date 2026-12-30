@@ -3,8 +3,8 @@
 M4 exists on one claim: dissecting a capture once into DuckDB makes the
 *second* question cheaper than asking tshark again. This module measures that
 claim end to end on a ~20k-packet synthetic capture — the same expression run
-through :class:`remora.Capture` (a fresh tshark subprocess dissecting every
-packet) and through :class:`remora.workspace.Query` (a DuckDB scan over columns
+through :class:`wireseq.Capture` (a fresh tshark subprocess dissecting every
+packet) and through :class:`wireseq.workspace.Query` (a DuckDB scan over columns
 dissected once).
 
 Which pcap baseline (issue #105)
@@ -23,7 +23,7 @@ honesty:
   with, so both sides produce the same columns and the ratio isolates one
   effect: dissect the capture again versus scan columns dissected once. The ek
   baseline bundled a second, unrelated effect into that number — tshark
-  rendering every field of every packet as JSON that remora then parses and
+  rendering every field of every packet as JSON that wireseq then parses and
   throws away — which is worth 2.1-2.5x here on its own, and inflated the old
   headline 121-172x by roughly that factor.
 
@@ -85,15 +85,15 @@ from types import ModuleType
 
 import pytest
 
-# duckdb ships as the optional remora[workspace] extra, so a checkout without
+# duckdb ships as the optional wireseq[workspace] extra, so a checkout without
 # it skips cleanly, naming the install. In CI the skip is not allowed: the
-# REMORA_REQUIRE_DUCKDB guard in tests/conftest.py stops the run outright, the
-# mirror of the REMORA_REQUIRE_TSHARK escape hatch below.
-pytest.importorskip("duckdb", reason="duckdb not installed; pip install 'remora[workspace]'")
+# WIRESEQ_REQUIRE_DUCKDB guard in tests/conftest.py stops the run outright, the
+# mirror of the WIRESEQ_REQUIRE_TSHARK escape hatch below.
+pytest.importorskip("duckdb", reason="duckdb not installed; pip install 'wireseq[workspace]'")
 
-from remora import IP, TCP, Capture
-from remora.expr import Expr
-from remora.workspace import Workspace
+from wireseq import IP, TCP, Capture
+from wireseq.expr import Expr
+from wireseq.workspace import Workspace
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent.parent / "fixtures"
 
@@ -118,14 +118,14 @@ MIN_SPEEDUP = 5.0
 BENCHMARK_EXPR: Expr = (TCP.port == 443) & (IP.src == "10.0.0.1")
 EXPECTED_ROWS = PACKET_COUNT // 20
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.slow,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]
@@ -259,7 +259,7 @@ def test_the_cached_query_beats_re_parsing_the_pcap(bench: Bench) -> None:
 def test_the_one_time_materialization_cost_is_reported(bench: Bench) -> None:
     # The materialization is the price the break-even is measured against; it
     # is reported rather than bounded, because it is dominated by tshark's
-    # dissection of the whole capture and so tracks the runner, not remora.
+    # dissection of the whole capture and so tracks the runner, not wireseq.
     print(
         f"\nmaterialized {bench.row_count} packets in {bench.materialize_seconds:.3f}s "
         f"({bench.workspace.stat().st_size} bytes on disk)"

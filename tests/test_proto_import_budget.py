@@ -1,6 +1,6 @@
 """Benchmark guard: importing generated protocol modules must stay cheap (#23).
 
-Lazy field materialization (``remora.proto._meta``) promises that importing a
+Lazy field materialization (``wireseq.proto._meta``) promises that importing a
 generated protocol module does no per-field descriptor work: import executes
 only the compact ``_table_`` dict literal, and each ``Field``/``MultiField``
 descriptor is built on first attribute access. These tests pin that promise so
@@ -9,7 +9,7 @@ a future refactor cannot silently regress it.
 Methodology (flake resistance):
 
 - Each sample re-executes the module in-process (pop from ``sys.modules``,
-  re-import). Dependencies (``remora.fields``, ``_meta``) stay warm, so the
+  re-import). Dependencies (``wireseq.fields``, ``_meta``) stay warm, so the
   sample isolates the module's own execution cost. A warm-up import first
   compiles the ``.pyc`` and warms OS caches.
 - Assertions use the **median** of ``RUNS`` samples, which shrugs off GC
@@ -56,7 +56,7 @@ from contextlib import contextmanager
 from types import ModuleType
 from typing import Any
 
-from remora.fields import Field, MultiField
+from wireseq.fields import Field, MultiField
 
 RUNS = 15
 
@@ -64,13 +64,13 @@ IMPORT_BUDGET_S = 0.250
 FIRST_ACCESS_BUDGET_S = 0.025
 PER_FIELD_IMPORT_BUDGET_S = 5e-6
 
-#: Largest committed generated protocol module (remora-wireless workspace
+#: Largest committed generated protocol module (wireseq-wireless workspace
 #: package, always installed via the dev dependency group — do not skip when
 #: missing, a skip would silently disable this guard).
-LARGEST_MODULE = "remora.proto.wlan"
+LARGEST_MODULE = "wireseq.proto.wlan"
 LARGEST_CLASS = "WLAN"
 #: Smallest committed generated core module, the field-count-independence baseline.
-SMALLEST_MODULE = "remora.proto.vlan"
+SMALLEST_MODULE = "wireseq.proto.vlan"
 SMALLEST_CLASS = "VLAN"
 
 

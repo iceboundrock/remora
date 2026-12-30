@@ -2,9 +2,9 @@
 
 > 英文原版：[docs/ordering.md](../ordering.md)
 
-本页说明 remora 数据行的消费方可以依赖哪些契约：存在哪些顺序、每种顺序由什么排序键定义、如何标识抓包文件/数据包/流，以及存储类型会对排序产生什么影响。本文描述的是工作区及其 Parquet 导出的现状，不新增 API、不更改 schema，也不会让任何导出自动排序。
+本页说明 wireseq 数据行的消费方可以依赖哪些契约：存在哪些顺序、每种顺序由什么排序键定义、如何标识抓包文件/数据包/流，以及存储类型会对排序产生什么影响。本文描述的是工作区及其 Parquet 导出的现状，不新增 API、不更改 schema，也不会让任何导出自动排序。
 
-这里的顺序都是**逻辑**顺序，即数据行之上的排序键。**物理**顺序则指数据行在表或文件中的实际存放位置。Remora 为下面每一种顺序都提供了键列，但只在唯一一处保证物理行序：`Query` 的结果，其 SQL 末尾固定带有 `ORDER BY frame_number`。
+这里的顺序都是**逻辑**顺序，即数据行之上的排序键。**物理**顺序则指数据行在表或文件中的实际存放位置。Wireseq 为下面每一种顺序都提供了键列，但只在唯一一处保证物理行序：`Query` 的结果，其 SQL 末尾固定带有 `ORDER BY frame_number`。
 
 ## 身份标识
 
@@ -41,7 +41,7 @@
 
 ## 何时可以合理使用 `assume_sorted`
 
-`assume_sorted` 代表这样一类选项：调用方承诺输入已经排好序，消费方据此跳过排序。Remora 没有这类选项，也绝不会替你设置它。一旦承诺有误，通常不会报错，而是静默产出错误结果。
+`assume_sorted` 代表这样一类选项：调用方承诺输入已经排好序，消费方据此跳过排序。Wireseq 没有这类选项，也绝不会替你设置它。一旦承诺有误，通常不会报错，而是静默产出错误结果。
 
 这一承诺必须指明具体的排序键，且仅当以下**两条同时成立**时才合理：
 
@@ -234,9 +234,9 @@ a3 repeated                    0             1
 ```python
 import duckdb
 
-from remora.fields import FieldRef
-from remora.proto import TCP
-from remora.workspace import Workspace
+from wireseq.fields import FieldRef
+from wireseq.proto import TCP
+from wireseq.workspace import Workspace
 
 FRAME_LEN: FieldRef[int] = FieldRef("frame.len", "FT_UINT32", False)
 
@@ -293,7 +293,7 @@ print(con.execute('SELECT frame_number FROM t').fetchall())"
 
 - **不强制唯一性。** `pkts` 没有主键，排序和顺序检查也都无法发现所有重复帧号。请像 `invalid_packets` 那样直接校验 `(capture_id, frame_number)`。
 - **仅测试了 DuckDB 的读取器。** 其他引擎是否按文件顺序返回单文件的行，由该引擎自身的契约决定，不在本文保证范围内。
-- **Parquet 文件不记录排序键。** Remora 不会写入任何排序元数据，因此消费方必须被告知排序键，或自行校验。
+- **Parquet 文件不记录排序键。** Wireseq 不会写入任何排序元数据，因此消费方必须被告知排序键，或自行校验。
 - **校验并非零成本。** 它会读取整个文件的键列并按行位置排序。直接重新排序往往更简单。
 - **时钟质量不在讨论范围内。** 本文不负责修正时钟回拨，也不对齐两个抓包文件的时钟。
 

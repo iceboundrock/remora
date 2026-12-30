@@ -15,16 +15,16 @@ from uuid import UUID
 
 import pytest
 
-from remora.compile.re2 import LOOKAROUND_PREFIXES, MAX_REPEAT
+from test_semantics_table import TRUTH_OPERATORS
+from wireseq.compile.re2 import LOOKAROUND_PREFIXES, MAX_REPEAT
 
 # Deliberately a private helper: the point of this guard is that the SQL the doc
 # quotes is the SQL the backend emits, so the expected fragment is built by the
 # real builder rather than copied out of it.
-from remora.compile.sql import _guarded_match
-from remora.reader.fields_reader import ESCAPED_CHARS, OCC_SEP, UNIT_SEP
-from remora.reader.process import TSHARK_TZ
-from remora.values import convert
-from test_semantics_table import TRUTH_OPERATORS
+from wireseq.compile.sql import _guarded_match
+from wireseq.reader.fields_reader import ESCAPED_CHARS, OCC_SEP, UNIT_SEP
+from wireseq.reader.process import TSHARK_TZ
+from wireseq.values import convert
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOC = REPO_ROOT / "docs" / "semantics.md"
@@ -121,7 +121,7 @@ def escape_rows() -> dict[str, str]:
 
 def test_the_fields_escape_table_is_the_one_the_reader_implements() -> None:
     # The reader inverts this table on every value it parses, so a doc that
-    # drifts from it is a doc that mis-describes the row sets remora returns.
+    # drifts from it is a doc that mis-describes the row sets wireseq returns.
     assert escape_rows() == {
         f"0x{ord(char):02x}": "\\" + letter for char, letter in ESCAPED_CHARS.items()
     }
@@ -263,8 +263,8 @@ _PATH_SUFFIXES = (".py", ".pyi", ".md", ".toml", ".pcap", ".pcapng", ".txt")
 #: this document without citing them — have to keep coming out of it.
 _ANCHOR_PATHS = frozenset(
     {
-        "src/remora/compile/re2.py",
-        "src/remora/compile/sql.py",
+        "src/wireseq/compile/re2.py",
+        "src/wireseq/compile/sql.py",
         "tests/test_semantics_table.py",
         "tests/test_sql_duckdb.py",
     }

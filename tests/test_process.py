@@ -10,8 +10,8 @@ from collections.abc import Generator
 
 import pytest
 
-from remora.reader.fields_reader import escaping_is_reversible
-from remora.reader.process import (
+from wireseq.reader.fields_reader import escaping_is_reversible
+from wireseq.reader.process import (
     TSHARK_TZ,
     TsharkError,
     TsharkNotFoundError,
@@ -123,16 +123,17 @@ def test_double_close_and_close_after_exhaustion_are_noops() -> None:
 
 
 def test_child_runs_with_tz_pinned_to_utc(monkeypatch: pytest.MonkeyPatch) -> None:
-    """tshark renders a local-time field in its own zone; Remora pins it (#117).
+    """tshark renders a local-time field in its own zone; Wireseq pins it (#117).
 
     Before 4.6 that zone is printed as an abbreviation no parser can resolve,
     so every spawned tshark runs under UTC whatever the caller's zone, and
     keeps the rest of the caller's environment.
     """
     monkeypatch.setenv("TZ", "America/Denver")
-    monkeypatch.setenv("REMORA_TEST_PASSTHROUGH", "kept")
+    monkeypatch.setenv("WIRESEQ_TEST_PASSTHROUGH", "kept")
     code = (
-        "import os\nprint(os.environ.get('TZ'))\nprint(os.environ.get('REMORA_TEST_PASSTHROUGH'))\n"
+        "import os\nprint(os.environ.get('TZ'))\n"
+        "print(os.environ.get('WIRESEQ_TEST_PASSTHROUGH'))\n"
     )
     with TsharkProcess(_fake_child(code)) as proc:
         assert list(proc) == [TSHARK_TZ, "kept"]

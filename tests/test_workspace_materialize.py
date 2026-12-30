@@ -16,11 +16,11 @@ from datetime import UTC, datetime  # noqa: E402
 from ipaddress import IPv4Address, IPv6Address  # noqa: E402
 from uuid import UUID  # noqa: E402
 
-from remora.compile.dfilter import UnsupportedExprError, compile_dfilter  # noqa: E402
-from remora.fields import FieldRef  # noqa: E402
-from remora.reader.fields_reader import OCC_SEP, UNIT_SEP  # noqa: E402
-from remora.reader.process import TsharkError, TsharkNotFoundError  # noqa: E402
-from remora.workspace import (  # noqa: E402
+from wireseq.compile.dfilter import UnsupportedExprError, compile_dfilter  # noqa: E402
+from wireseq.fields import FieldRef  # noqa: E402
+from wireseq.reader.fields_reader import OCC_SEP, UNIT_SEP  # noqa: E402
+from wireseq.reader.process import TsharkError, TsharkNotFoundError  # noqa: E402
+from wireseq.workspace import (  # noqa: E402
     ColumnNameCollisionError,
     MaterializeResult,
     SchemaVersionError,
@@ -30,7 +30,7 @@ from remora.workspace import (  # noqa: E402
     detect_tshark_version,
     materialize_into,
 )
-from remora.workspace.schema import SCHEMA_VERSION, read_cache_key, read_fields  # noqa: E402
+from wireseq.workspace.schema import SCHEMA_VERSION, read_cache_key, read_fields  # noqa: E402
 from workspace_doubles import (  # noqa: E402
     FRAME_NUMBER,
     FRAME_TIME_T,
@@ -400,7 +400,7 @@ class TestWorkspaceMethod:
         ws_path = tmp_path / "ws.duckdb"
         runner = FakeRunner(ROWS)
         monkeypatch.setattr(
-            "remora.workspace.workspace.detect_tshark_version", lambda tshark: "4.4.19"
+            "wireseq.workspace.workspace.detect_tshark_version", lambda tshark: "4.4.19"
         )
         with (
             Workspace(ws_path, mode="rw") as ws,
@@ -474,7 +474,7 @@ class TestWorkspaceMethod:
             detected.append(tshark)
             return "4.6.7"
 
-        monkeypatch.setattr("remora.workspace.workspace.detect_tshark_version", spy)
+        monkeypatch.setattr("wireseq.workspace.workspace.detect_tshark_version", spy)
         with Workspace(ws_path) as ws, pytest.raises(WorkspaceModeError, match="read-only"):
             ws.materialize(pcap, [IP_SRC], runner=runner)
         assert detected == []
@@ -541,7 +541,7 @@ class TestWorkspaceMethod:
 PRE_EPOCH_ROWS = [line("1", "-1.500000000", "10.0.0.1")]
 #: What a fresh materialization stores for it.
 PRE_EPOCH_TIME = datetime(1969, 12, 31, 23, 59, 59, 500000)
-#: What remora stored for it before #117, which read the text as -1.5 s.
+#: What wireseq stored for it before #117, which read the text as -1.5 s.
 PRE_117_TIME = datetime(1969, 12, 31, 23, 59, 58, 500000)
 
 
@@ -555,9 +555,9 @@ class TestPre117Workspace:
 
     @staticmethod
     def _pre_117_workspace(tmp_path: Path) -> tuple[Path, Path]:
-        """Materialize ``PRE_EPOCH_ROWS``, then leave the file as remora 2 left it.
+        """Materialize ``PRE_EPOCH_ROWS``, then leave the file as wireseq 2 left it.
 
-        A version 2 remora wrote the same layout and the same cache key over the
+        A version 2 wireseq wrote the same layout and the same cache key over the
         same argv; what differed was the stored instant and the version row.
         """
         pcap = make_pcap(tmp_path)
@@ -620,7 +620,7 @@ class TestPre117Workspace:
 
     def test_ro_open_refuses(self, tmp_path: Path) -> None:
         ws_path, _pcap = self._pre_117_workspace(tmp_path)
-        with pytest.raises(SchemaVersionError, match="older remora"):
+        with pytest.raises(SchemaVersionError, match="older wireseq"):
             Workspace(ws_path).open()
 
     @pytest.mark.parametrize("mode", ["ro", "rw"])
@@ -630,7 +630,7 @@ class TestPre117Workspace:
         with Workspace(primary, mode="rw"):
             pass
         with Workspace(primary, mode=mode) as ws:
-            with pytest.raises(SchemaVersionError, match="older remora"):
+            with pytest.raises(SchemaVersionError, match="older wireseq"):
                 ws.attach(peer, "peer")
             assert dict(ws.attachments) == {}
 
@@ -720,5 +720,5 @@ class TestPre69Workspace:
 
     def test_ro_open_refuses(self, tmp_path: Path) -> None:
         ws_path, _pcap = self._pre_69_workspace(tmp_path, version=3)
-        with pytest.raises(SchemaVersionError, match="older remora"):
+        with pytest.raises(SchemaVersionError, match="older wireseq"):
             Workspace(ws_path).open()

@@ -2,29 +2,29 @@
 
 > 英文原版：[docs/codegen.md](../codegen.md)
 
-`src/remora/proto/` 下除 `_meta.py` 和 `__init__.py` 以外的所有文件，以及 `packages/remora-*` 扩展发行版中的所有 `remora/proto/` 模块，都是**生成产物**。每对生成的 `.py`/`.pyi` 文件开头都包含一个五行指纹头：
+`src/wireseq/proto/` 下除 `_meta.py` 和 `__init__.py` 以外的所有文件，以及 `packages/wireseq-*` 扩展发行版中的所有 `wireseq/proto/` 模块，都是**生成产物**。每对生成的 `.py`/`.pyi` 文件开头都包含一个五行指纹头：
 
 ```text
-# remora-fingerprint: v1
+# wireseq-fingerprint: v1
 # tshark: 4.6.10
 # dump-sha256: <sha256 of the canonicalized `tshark -G fields` dump>
 # env: plugins=sha256:<12 hex of the `tshark -G plugins` name/version/type columns>
-# generator: remora <version>
+# generator: wireseq <version>
 ```
 
-（`_extras.py`——供 `remora.proto.__init__` 消费的“模块 → 扩展包”映射表——同样是生成产物。）CI 的 `codegen-drift` 任务会在每个 pull request 和每次向 `main` 的推送时重新运行生成器，并将结果与已提交的字节逐一比对，因此手工编辑生成文件必然会导致 CI 失败。
+（`_extras.py`——供 `wireseq.proto.__init__` 消费的“模块 → 扩展包”映射表——同样是生成产物。）CI 的 `codegen-drift` 任务会在每个 pull request 和每次向 `main` 的推送时重新运行生成器，并将结果与已提交的字节逐一比对，因此手工编辑生成文件必然会导致 CI 失败。
 
 整个工具链的唯一事实来源是仓库根目录下的 **`codegen.toml`**：
 
 - `[tshark] version` — 固定的 tshark 版本（跟随 `ppa:wireshark-dev/stable` 为 noble——即 CI 固定的 `ubuntu-24.04` 镜像——发布的版本）。该固定版本只出现在这里；CI 和文档都以它为准。
 - `[generate] protocols` — 已提交的核心协议集合；`multi` — 手工维护的多值字段缩写（abbrev）列表（`-G fields` 本身不包含多重性信息）。
-- `[extras.<name>] protocols` — 由 `packages/` 下独立的 `remora-<name>` 发行版提供的协议（仅接受 `wireless`、`industrial`、`telecom` 三个名称）。一个协议只能归属于核心包*或*某一个扩展包，绝不能同时归属两者。
+- `[extras.<name>] protocols` — 由 `packages/` 下独立的 `wireseq-<name>` 发行版提供的协议（仅接受 `wireless`、`industrial`、`telecom` 三个名称）。一个协议只能归属于核心包*或*某一个扩展包，绝不能同时归属两者。
 
 ## 检查与重新生成
 
 ```sh
-uv run python -m remora.codegen check   # diff committed artifacts vs a fresh regeneration
-uv run python -m remora.codegen write   # regenerate in place (core + extras packages)
+uv run python -m wireseq.codegen check   # diff committed artifacts vs a fresh regeneration
+uv run python -m wireseq.codegen write   # regenerate in place (core + extras packages)
 ```
 
 两个命令启动时都会先将解析到的 tshark 版本与 `[tshark] version` 比较，如果不一致则**直接以退出码 2 退出，且不修改任何文件**：
@@ -42,7 +42,7 @@ install the pinned version or update the pin and regenerate every artifact
 
 `.github/workflows/codegen-arch-verify.yml` 直接对此进行实测：矩阵任务 `probe` 分别在 GitHub 托管的 `ubuntu-24.04`（x86_64）和 `ubuntu-24.04-arm`（aarch64）上原生运行，然后由 `compare` 任务对两份结果执行 diff，以任务状态直接给出结论。只有两个矩阵分支会运行 `.github/scripts/codegen_arch_probe.py`——各自在其原生架构上执行，并将报告作为 artifact 上传；`compare` 本身不运行 tshark 也不运行探针，它只下载两份报告，除非二者的 `tshark`、`dump-sha256` 和 `env` 行完全一致，否则失败（`machine:` 预期不同）。探针会从 `codegen.toml` 读取固定版本，如果安装的 tshark 不是该版本，则**直接以退出码 2 退出而不执行探测**——在未固定工具链下收集的证据比较的是两个本就不相同的构建。
 
-该工作流有两个触发器。`workflow_dispatch` 允许针对任意 ref 按需运行。带路径过滤的 `pull_request` 触发器则会在 PR 修改了架构无关性所依赖的文件（`src/remora/codegen/fingerprint.py`、探针脚本、`codegen.toml` 或工作流文件本身）时自动运行，从而确保指纹方案或固定版本的任何变更在合并前都在两种架构上重新验证该结论。其他所有 PR 都不会触发它。它用于收集证据，并不是已提交字节的守卫；守卫职责由 `ci.yml` 中的 `codegen-drift` 承担。
+该工作流有两个触发器。`workflow_dispatch` 允许针对任意 ref 按需运行。带路径过滤的 `pull_request` 触发器则会在 PR 修改了架构无关性所依赖的文件（`src/wireseq/codegen/fingerprint.py`、探针脚本、`codegen.toml` 或工作流文件本身）时自动运行，从而确保指纹方案或固定版本的任何变更在合并前都在两种架构上重新验证该结论。其他所有 PR 都不会触发它。它用于收集证据，并不是已提交字节的守卫；守卫职责由 `ci.yml` 中的 `codegen-drift` 承担。
 
 这里有一个有意接受的权衡：同版本插件在不同架构上的行为差异不会再翻转 `env:`。但只要这种差异影响了协议解析，它仍会改变 `-G fields` dump，从而被 `dump-sha256` 捕获——`env:` 只是第二道防线。
 
@@ -58,8 +58,8 @@ docker run --rm -v "$PWD":/work -w /work ubuntu:24.04 bash -c '
   apt-get install -y tshark
   curl -LsSf https://astral.sh/uv/install.sh | sh
   export PATH="$HOME/.local/bin:$PATH"
-  export UV_PROJECT_ENVIRONMENT=/tmp/remora-venv
-  uv run python -m remora.codegen write
+  export UV_PROJECT_ENVIRONMENT=/tmp/wireseq-venv
+  uv run python -m wireseq.codegen write
 '
 ```
 
@@ -80,7 +80,7 @@ uv run ruff check . && uv run ruff format --check . \
 
 | 你修改了 | 处理方式 |
 |---|---|
-| 代码生成发射器（`src/remora/codegen/emit.py`）、名称改写策略（`mangle.py`）或 `fingerprint.py` 交给发射器的字段顺序（自 #70 起按 abbrev 排序） | 使用上面的 Docker 方案通过 `write` 全部重新生成；在同一 PR 中提交重新生成后的目录树。这三者都是冻结契约——改动任意一个都会重写所有产物，因此预期会有较大的 diff。 |
+| 代码生成发射器（`src/wireseq/codegen/emit.py`）、名称改写策略（`mangle.py`）或 `fingerprint.py` 交给发射器的字段顺序（自 #70 起按 abbrev 排序） | 使用上面的 Docker 方案通过 `write` 全部重新生成；在同一 PR 中提交重新生成后的目录树。这三者都是冻结契约——改动任意一个都会重写所有产物，因此预期会有较大的 diff。 |
 | `codegen.toml`：新增协议、维护 `multi` 条目、在核心包与扩展包之间移动协议 | 同样通过 `write` 重新生成并提交。在目标位置之间移动协议会在旧位置遗留旧文件——执行 `git rm` 删除，否则 `check` 会将其报告为孤立文件。 |
 | `codegen.toml`：移除协议 | `write` 不会删除任何文件。请手动删除过时的 `.py`/`.pyi` 文件对，然后重新运行 `check`，直到孤立文件报告为空。 |
 | 有意修改 `[tshark] version` | 在新的固定版本下用 `write` 重新生成；版本升级与重新生成后的产物必须放在同一个 PR 中，绝不能拆开提交。 |
@@ -123,12 +123,12 @@ class MQTT(ProtocolBase):
 
 属性名来自冻结的名称改写策略，而不是直接使用 abbrev 原文：协议前缀会被剥离，每个非字母数字字符会替换为 `_`，因此 `mqtt.topic` → `topic`、`mqtt.property.content_type` → `property_content_type`、`mqtt.clientid_len` → `clientid_len`。若名称以数字开头则添加 `f_` 前缀，若以 `_` 开头则添加 `f` 前缀，若是 Python 关键字则在末尾添加 `_`。请始终查看生成的 `.pyi` 以确认所需属性名，不要凭猜测——该映射不可逆，且 `--multi` 接收的是 **tshark abbrev**（`mqtt.topic`），而不是属性名。
 
-**导入生成结果。** `gen/` 的父目录必须在导入路径上（当 `gen/` 位于项目根目录且从该目录运行 Python 时会自动满足），且运行环境中必须已安装 `remora`。无需 `__init__.py`：
+**导入生成结果。** `gen/` 的父目录必须在导入路径上（当 `gen/` 位于项目根目录且从该目录运行 Python 时会自动满足），且运行环境中必须已安装 `wireseq`。无需 `__init__.py`：
 
 ```python
 from gen.mqtt import MQTT
 
-from remora import Capture
+from wireseq import Capture
 
 for pkt in Capture("broker.pcap").filter(MQTT.topic == "sensors/temp"):
     print(pkt[MQTT].topic)  # tuple[str, ...] — mqtt.topic was declared multi
@@ -136,6 +136,6 @@ for pkt in Capture("broker.pcap").filter(MQTT.topic == "sensors/temp"):
 
 `MQTT.topic == "sensors/temp"` 会编译为显示过滤器 `mqtt.topic == "sensors/temp"`，并像内置协议一样下推给 tshark；多值字段的任意出现项匹配语义保持不变。
 
-本地生成的模块归你自己管理——它们不会提交到本仓库，`uv run python -m remora.codegen check` 也会忽略它们（该命令只检查 `codegen.toml` 指定的目标路径）。如果某个协议值得随仓库发布，请将其加入 `[generate] protocols`（或某个 `[extras.*]` 集合），在固定版本下重新生成并提交产物。
+本地生成的模块归你自己管理——它们不会提交到本仓库，`uv run python -m wireseq.codegen check` 也会忽略它们（该命令只检查 `codegen.toml` 指定的目标路径）。如果某个协议值得随仓库发布，请将其加入 `[generate] protocols`（或某个 `[extras.*]` 集合），在固定版本下重新生成并提交产物。
 
 关于本节面向用户的版本——输出目录布局、仓库外输出时的 `mypy_path` 配置——请参阅 [README 的本地生成章节](../../README.md#local-generation-psdsl-gen)。

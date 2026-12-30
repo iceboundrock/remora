@@ -29,7 +29,7 @@ Three parts:
    where 4.2.2 rejects them as "not a valid time". Anything measured on one
    build alone belongs in a comment, not an assertion.
 
-Runs whenever tshark is installed; in CI, REMORA_REQUIRE_TSHARK=1 turns the
+Runs whenever tshark is installed; in CI, WIRESEQ_REQUIRE_TSHARK=1 turns the
 "tshark missing" skip into a hard failure so the suite can never silently
 vanish.
 """
@@ -46,13 +46,13 @@ import pytest
 
 from dfilter_corpus import CAPTURE_DFILTER_GOLDENS, GOLDEN, PLANNER_DFILTER_GOLDENS, RESPTIME
 from exprgen import gen_corpus
-from remora import DNS, IP, TCP, UDP, values
-from remora.compile.dfilter import compile_dfilter
-from remora.compile.predicate import compile_predicate
-from remora.expr import Expr
-from remora.proto.http import HTTP
-from remora.reader.ek_reader import EkReader
 from test_semantics_table import CASES
+from wireseq import DNS, IP, TCP, UDP, values
+from wireseq.compile.dfilter import compile_dfilter
+from wireseq.compile.predicate import compile_predicate
+from wireseq.expr import Expr
+from wireseq.proto.http import HTTP
+from wireseq.reader.ek_reader import EkReader
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 TCP_MIXED = FIXTURES_DIR / "tcp_mixed.pcap"
@@ -61,13 +61,13 @@ DNS_MULTI = FIXTURES_DIR / "dns_multi.pcap"
 NAN = float("nan")
 
 # Same skip contract as tests/integration/: skipped with a clear message when
-# tshark is absent locally; REMORA_REQUIRE_TSHARK (set in CI) turns a missing
+# tshark is absent locally; WIRESEQ_REQUIRE_TSHARK (set in CI) turns a missing
 # tshark into a hard failure instead of a silent skip.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping dfilter validation tests",
     ),
 ]
@@ -353,7 +353,7 @@ def _tshark_accepts(pcap: Path, dfilter: str) -> bool:
 class TestNaNIsARecognizedDfilterLiteral:
     """Why the dfilter backend refuses NaN literals (issue #90).
 
-    These tests measure tshark rather than remora: they are the evidence behind
+    These tests measure tshark rather than wireseq: they are the evidence behind
     the policy in ``dfilter.py``'s IEEE-754 section, pinned so a future
     Wireshark that changes how it lexes or orders ``nan`` is caught here and the
     policy gets revisited, instead of the reasoning quietly going stale. The
@@ -367,7 +367,7 @@ class TestNaNIsARecognizedDfilterLiteral:
     (``test_float_literals_only_reach_float_ftypes``).
 
     Two observations are deliberately recorded here rather than asserted,
-    because they are version-specific trivia and not a remora contract:
+    because they are version-specific trivia and not a wireseq contract:
 
     * The treatment of an *ordered* NaN comparison flips between the two
       builds. 4.6.8 rejects it outright (``NaN cannot be used in ordered

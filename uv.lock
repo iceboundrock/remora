@@ -8,10 +8,10 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "remora",
-    "remora-industrial",
-    "remora-telecom",
-    "remora-wireless",
+    "wireseq",
+    "wireseq-industrial",
+    "wireseq-telecom",
+    "wireseq-wireless",
 ]
 
 [[package]]
@@ -336,107 +336,6 @@ wheels = [
 ]
 
 [[package]]
-name = "remora"
-version = "0.1.0"
-source = { editable = "." }
-
-[package.optional-dependencies]
-all = [
-    { name = "duckdb" },
-    { name = "pyarrow" },
-    { name = "remora-industrial" },
-    { name = "remora-telecom" },
-    { name = "remora-wireless" },
-]
-arrow = [
-    { name = "pyarrow" },
-]
-industrial = [
-    { name = "remora-industrial" },
-]
-telecom = [
-    { name = "remora-telecom" },
-]
-wireless = [
-    { name = "remora-wireless" },
-]
-workspace = [
-    { name = "duckdb" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "duckdb" },
-    { name = "mypy" },
-    { name = "pyarrow" },
-    { name = "pytest" },
-    { name = "remora-industrial" },
-    { name = "remora-telecom" },
-    { name = "remora-wireless" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "duckdb", marker = "extra == 'all'", specifier = ">=2.0.0" },
-    { name = "duckdb", marker = "extra == 'workspace'", specifier = ">=2.0.0" },
-    { name = "pyarrow", marker = "extra == 'all'", specifier = ">=16" },
-    { name = "pyarrow", marker = "extra == 'arrow'", specifier = ">=16" },
-    { name = "remora-industrial", marker = "extra == 'all'", editable = "packages/remora-industrial" },
-    { name = "remora-industrial", marker = "extra == 'industrial'", editable = "packages/remora-industrial" },
-    { name = "remora-telecom", marker = "extra == 'all'", editable = "packages/remora-telecom" },
-    { name = "remora-telecom", marker = "extra == 'telecom'", editable = "packages/remora-telecom" },
-    { name = "remora-wireless", marker = "extra == 'all'", editable = "packages/remora-wireless" },
-    { name = "remora-wireless", marker = "extra == 'wireless'", editable = "packages/remora-wireless" },
-]
-provides-extras = ["wireless", "industrial", "telecom", "workspace", "arrow", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "duckdb", specifier = ">=2.0.0" },
-    { name = "mypy", specifier = ">=2.4.1" },
-    { name = "pyarrow", specifier = ">=16" },
-    { name = "pytest", specifier = ">=9.2.0" },
-    { name = "remora-industrial", editable = "packages/remora-industrial" },
-    { name = "remora-telecom", editable = "packages/remora-telecom" },
-    { name = "remora-wireless", editable = "packages/remora-wireless" },
-    { name = "ruff", specifier = ">=0.17.6" },
-]
-
-[[package]]
-name = "remora-industrial"
-version = "0.1.0"
-source = { editable = "packages/remora-industrial" }
-dependencies = [
-    { name = "remora" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "remora", editable = "." }]
-
-[[package]]
-name = "remora-telecom"
-version = "0.1.0"
-source = { editable = "packages/remora-telecom" }
-dependencies = [
-    { name = "remora" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "remora", editable = "." }]
-
-[[package]]
-name = "remora-wireless"
-version = "0.1.0"
-source = { editable = "packages/remora-wireless" }
-dependencies = [
-    { name = "remora" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "remora", editable = "." }]
-
-[[package]]
 name = "ruff"
 version = "0.17.6"
 source = { registry = "https://pypi.org/simple" }
@@ -469,3 +368,104 @@ sdist = { url = "https://files.pythonhosted.org/packages/f6/cc/6253133b5bb138fc3
 wheels = [
     { url = "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl", hash = "sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8", size = 45571, upload-time = "2026-07-02T08:40:04.659Z" },
 ]
+
+[[package]]
+name = "wireseq"
+version = "0.1.0"
+source = { editable = "." }
+
+[package.optional-dependencies]
+all = [
+    { name = "duckdb" },
+    { name = "pyarrow" },
+    { name = "wireseq-industrial" },
+    { name = "wireseq-telecom" },
+    { name = "wireseq-wireless" },
+]
+arrow = [
+    { name = "pyarrow" },
+]
+industrial = [
+    { name = "wireseq-industrial" },
+]
+telecom = [
+    { name = "wireseq-telecom" },
+]
+wireless = [
+    { name = "wireseq-wireless" },
+]
+workspace = [
+    { name = "duckdb" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "duckdb" },
+    { name = "mypy" },
+    { name = "pyarrow" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "wireseq-industrial" },
+    { name = "wireseq-telecom" },
+    { name = "wireseq-wireless" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "duckdb", marker = "extra == 'all'", specifier = ">=2.0.0" },
+    { name = "duckdb", marker = "extra == 'workspace'", specifier = ">=2.0.0" },
+    { name = "pyarrow", marker = "extra == 'all'", specifier = ">=16" },
+    { name = "pyarrow", marker = "extra == 'arrow'", specifier = ">=16" },
+    { name = "wireseq-industrial", marker = "extra == 'all'", editable = "packages/wireseq-industrial" },
+    { name = "wireseq-industrial", marker = "extra == 'industrial'", editable = "packages/wireseq-industrial" },
+    { name = "wireseq-telecom", marker = "extra == 'all'", editable = "packages/wireseq-telecom" },
+    { name = "wireseq-telecom", marker = "extra == 'telecom'", editable = "packages/wireseq-telecom" },
+    { name = "wireseq-wireless", marker = "extra == 'all'", editable = "packages/wireseq-wireless" },
+    { name = "wireseq-wireless", marker = "extra == 'wireless'", editable = "packages/wireseq-wireless" },
+]
+provides-extras = ["wireless", "industrial", "telecom", "workspace", "arrow", "all"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "duckdb", specifier = ">=2.0.0" },
+    { name = "mypy", specifier = ">=2.4.1" },
+    { name = "pyarrow", specifier = ">=16" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
+    { name = "wireseq-industrial", editable = "packages/wireseq-industrial" },
+    { name = "wireseq-telecom", editable = "packages/wireseq-telecom" },
+    { name = "wireseq-wireless", editable = "packages/wireseq-wireless" },
+]
+
+[[package]]
+name = "wireseq-industrial"
+version = "0.1.0"
+source = { editable = "packages/wireseq-industrial" }
+dependencies = [
+    { name = "wireseq" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "wireseq", editable = "." }]
+
+[[package]]
+name = "wireseq-telecom"
+version = "0.1.0"
+source = { editable = "packages/wireseq-telecom" }
+dependencies = [
+    { name = "wireseq" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "wireseq", editable = "." }]
+
+[[package]]
+name = "wireseq-wireless"
+version = "0.1.0"
+source = { editable = "packages/wireseq-wireless" }
+dependencies = [
+    { name = "wireseq" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "wireseq", editable = "." }]

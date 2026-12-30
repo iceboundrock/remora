@@ -5,7 +5,7 @@ tests/test_sql.py must keep running without it, but hostile literals, the
 FT_IPv6 CAST and the semantics-table equivalence suite only mean anything when
 DuckDB actually executes them.
 
-No DDL is written here: tables come from remora.workspace.schema, which is the
+No DDL is written here: tables come from wireseq.workspace.schema, which is the
 single source of the workspace layout.
 
 Import-purity testing is in tests/test_sql_import_purity.py (ungated so it
@@ -22,13 +22,13 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from remora.compile.sql import UnsupportedSqlExprError, compile_sql
-from remora.expr import Expr, field_refs
-from remora.fields import FieldRef
-from remora.workspace.naming import SKELETON_COLUMNS
-from remora.workspace.schema import add_field_column, create_schema
-from remora.workspace.types import ColumnSpec, column_spec
 from test_semantics_table import CASES, Case
+from wireseq.compile.sql import UnsupportedSqlExprError, compile_sql
+from wireseq.expr import Expr, field_refs
+from wireseq.fields import FieldRef
+from wireseq.workspace.naming import SKELETON_COLUMNS
+from wireseq.workspace.schema import add_field_column, create_schema
+from wireseq.workspace.types import ColumnSpec, column_spec
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection

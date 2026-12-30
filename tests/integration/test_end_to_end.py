@@ -24,24 +24,24 @@ from typing import assert_type
 
 import pytest
 
-from remora import DNS, IP, TCP, UDP, Capture
-from remora.capture import _build_argv, _resolve_tshark
-from remora.fields import FieldNotProjectedError, Packet
-from remora.planner import make_plan
-from remora.reader.fields_reader import FieldsReader, escaping_is_reversible
-from remora.reader.process import TsharkProcess, probe_tshark_version
+from wireseq import DNS, IP, TCP, UDP, Capture
+from wireseq.capture import _build_argv, _resolve_tshark
+from wireseq.fields import FieldNotProjectedError, Packet
+from wireseq.planner import make_plan
+from wireseq.reader.fields_reader import FieldsReader, escaping_is_reversible
+from wireseq.reader.process import TsharkProcess, probe_tshark_version
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
 TCP_MIXED = FIXTURES_DIR / "tcp_mixed.pcap"
 DNS_MULTI = FIXTURES_DIR / "dns_multi.pcap"
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]

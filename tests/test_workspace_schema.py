@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from remora.workspace.errors import SchemaVersionError, WorkspaceError
-from remora.workspace.naming import SKELETON_COLUMNS, column_name
-from remora.workspace.schema import (
+from wireseq.workspace.errors import SchemaVersionError, WorkspaceError
+from wireseq.workspace.naming import SKELETON_COLUMNS, column_name
+from wireseq.workspace.schema import (
     SCHEMA_VERSION,
     SKELETON_COLUMN_TYPES,
     CacheKeyRecord,
@@ -32,7 +32,7 @@ from remora.workspace.schema import (
     record_cache_key,
     register_fields,
 )
-from remora.workspace.types import COLUMN_TYPES, column_sql_type
+from wireseq.workspace.types import COLUMN_TYPES, column_sql_type
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 duckdb = pytest.importorskip("duckdb")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_MODULE = REPO_ROOT / "src" / "remora" / "workspace" / "schema.py"
+SCHEMA_MODULE = REPO_ROOT / "src" / "wireseq" / "workspace" / "schema.py"
 
 # Matches a DDL statement head, through every spelling of the modifiers that
 # sit between CREATE and the object kind. TEMP is included deliberately: a
@@ -174,7 +174,7 @@ class TestCreateSchema:
         assert column_names(con, "main", "pkts") == ["frame_number", "frame_time"]
 
     def test_streams_rollup_columns(self, con: DuckDBPyConnection) -> None:
-        # The columns remora.workspace.streams (#33) populates. Adding the
+        # The columns wireseq.workspace.streams (#33) populates. Adding the
         # endpoints changed a v1 layout, which is why SCHEMA_VERSION went to 2:
         # an IF NOT EXISTS create cannot add a column to an existing file, so a
         # v1 workspace has to be refused at open rather than half-upgraded.
@@ -420,7 +420,7 @@ class TestSchemaVersion:
     def test_missing_catalog_is_not_a_workspace(self) -> None:
         blank = duckdb.connect(":memory:")
         try:
-            with pytest.raises(SchemaVersionError, match="not a remora workspace"):
+            with pytest.raises(SchemaVersionError, match="not a wireseq workspace"):
                 check_compatible(blank)
         finally:
             blank.close()
@@ -432,12 +432,12 @@ class TestSchemaVersion:
         # statement escape as a raw duckdb.CatalogException.
         con.execute("ATTACH ':memory:' AS blank")
         con.execute("USE blank")
-        with pytest.raises(SchemaVersionError, match="not a remora workspace"):
+        with pytest.raises(SchemaVersionError, match="not a wireseq workspace"):
             check_compatible(con)
 
     def test_missing_version_row(self, con: DuckDBPyConnection) -> None:
         con.execute("DELETE FROM meta.info WHERE key = 'schema_version'")
-        with pytest.raises(SchemaVersionError, match="not a remora workspace"):
+        with pytest.raises(SchemaVersionError, match="not a wireseq workspace"):
             check_compatible(con)
 
     def test_survives_close_and_reopen(self, tmp_path: Path) -> None:
@@ -501,7 +501,7 @@ class TestAliasScopedCatalogReads:
         # The current database is still fine ...
         check_compatible(con)
         # ... and the alias is refused by name of both versions.
-        with pytest.raises(SchemaVersionError, match="older remora") as excinfo:
+        with pytest.raises(SchemaVersionError, match="older wireseq") as excinfo:
             check_compatible(con, database="old")
         assert "1" in str(excinfo.value)
         assert str(SCHEMA_VERSION) in str(excinfo.value)
@@ -514,11 +514,11 @@ class TestAliasScopedCatalogReads:
         other.execute("SELECT 1")
         other.close()
         con.execute(f"ATTACH '{blank}' AS blank (READ_ONLY)")
-        with pytest.raises(SchemaVersionError, match="not a remora workspace"):
+        with pytest.raises(SchemaVersionError, match="not a wireseq workspace"):
             read_schema_version(con, database="blank")
 
     def test_unknown_alias_is_not_a_workspace(self, con: DuckDBPyConnection) -> None:
-        with pytest.raises(SchemaVersionError, match="not a remora workspace"):
+        with pytest.raises(SchemaVersionError, match="not a wireseq workspace"):
             read_schema_version(con, database="nosuchalias")
 
     def test_fields_read_from_the_alias(self, con: DuckDBPyConnection, tmp_path: Path) -> None:

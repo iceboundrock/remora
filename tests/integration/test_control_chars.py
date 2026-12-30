@@ -23,7 +23,7 @@ loudly here instead of silently forking row sets.
 **The escaping is version-dependent, so this suite is too.** tshark only
 doubles a literal backslash from 4.4; on 4.2.2 (Ubuntu noble's stock build) it
 does not, which makes the escaping non-invertible there — see
-:mod:`remora.reader.fields_reader`. The reader gates unescaping on that, so the
+:mod:`wireseq.reader.fields_reader`. The reader gates unescaping on that, so the
 three row sets agree only on >= 4.4. Below it the fields path still diverges
 for any value tshark escaped, and this suite asserts *that* rather than
 skipping: the pre-4.4 behavior is a documented contract too, and a silent skip
@@ -42,12 +42,12 @@ from typing import Any
 
 import pytest
 
-from remora.compile.dfilter import compile_dfilter
-from remora.compile.predicate import compile_predicate
-from remora.expr import Expr
-from remora.fields import FieldRef, RawPacket
-from remora.reader.ek_reader import EkReader, ek_argv
-from remora.reader.fields_reader import (
+from wireseq.compile.dfilter import compile_dfilter
+from wireseq.compile.predicate import compile_predicate
+from wireseq.expr import Expr
+from wireseq.fields import FieldRef, RawPacket
+from wireseq.reader.ek_reader import EkReader, ek_argv
+from wireseq.reader.fields_reader import (
     ESCAPED_CHARS,
     OCC_SEP,
     UNIT_SEP,
@@ -56,18 +56,18 @@ from remora.reader.fields_reader import (
     fields_argv,
     unescape,
 )
-from remora.reader.process import TsharkProcess, probe_tshark_version
+from wireseq.reader.process import TsharkProcess, probe_tshark_version
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
 CTRL_COMMENTS = FIXTURES_DIR / "ctrl_comments.pcapng"
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]
@@ -133,7 +133,7 @@ RS_FORKED = ("rs", "here")
 #: ``contains``, and it is the operator where the two regex engines could fork
 #: as well as the two representations, so it gets its own row set.
 #:
-#: The patterns are constrained twice over. :class:`remora.expr.Matches`
+#: The patterns are constrained twice over. :class:`wireseq.expr.Matches`
 #: accepts only the Python-re/PCRE2 common subset, which is why frame 2's
 #: VERTICAL TAB is written ``\x0b`` rather than ``\v`` — ``\v`` is
 #: dialect-specific and rejected at construction. And a backslash in the
@@ -150,7 +150,7 @@ MATCHES_PATTERNS = {
 
 def tshark() -> str:
     resolved = shutil.which(os.environ.get("TSHARK") or "tshark")
-    assert resolved is not None, "REMORA_REQUIRE_TSHARK is set but tshark is missing"
+    assert resolved is not None, "WIRESEQ_REQUIRE_TSHARK is set but tshark is missing"
     return resolved
 
 

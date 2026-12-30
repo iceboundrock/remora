@@ -11,9 +11,9 @@ from types import ModuleType
 
 import pytest
 
-import remora.codegen.fingerprint as fingerprint_module
-from remora.codegen.emit import EmitWarning
-from remora.codegen.fingerprint import (
+import wireseq.codegen.fingerprint as fingerprint_module
+from wireseq.codegen.emit import EmitWarning
+from wireseq.codegen.fingerprint import (
     Artifact,
     CheckReport,
     CodegenConfig,
@@ -31,7 +31,7 @@ from remora.codegen.fingerprint import (
     render_header,
     summarize_env,
 )
-from remora.codegen.parse import ParseWarning
+from wireseq.codegen.parse import ParseWarning
 
 # A stand-in for $TSHARK in tests that monkeypatch every tshark call: find_tshark
 # only checks that the path is an existing file, and nothing ever runs it. The
@@ -50,7 +50,7 @@ def fp(**overrides: str) -> Fingerprint:
         "tshark_version": "4.6.6",
         "dump_sha256": "ab" * 32,
         "env": "plugins=none",
-        "generator": "remora 0.1.0",
+        "generator": "wireseq 0.1.0",
     }
     base.update(overrides)
     return Fingerprint(**base)
@@ -64,7 +64,7 @@ class TestFingerprintValue:
         assert result.tshark_version == "4.6.6"
         assert result.dump_sha256 == hashlib.sha256(SAMPLE_DUMP.encode()).hexdigest()
         assert result.env == "plugins=none"
-        assert result.generator.startswith("remora ")
+        assert result.generator.startswith("wireseq ")
 
     def test_changes_when_dump_changes(self) -> None:
         a = make_fingerprint(SAMPLE_DUMP, tshark_version="4.6.6")
@@ -264,11 +264,11 @@ class TestHeader:
     def test_render_shape(self) -> None:
         header = render_header(fp())
         lines = header.splitlines()
-        assert lines[0] == "# remora-fingerprint: v1"
+        assert lines[0] == "# wireseq-fingerprint: v1"
         assert lines[1] == "# tshark: 4.6.6"
         assert lines[2] == f"# dump-sha256: {'ab' * 32}"
         assert lines[3] == "# env: plugins=none"
-        assert lines[4] == "# generator: remora 0.1.0"
+        assert lines[4] == "# generator: wireseq 0.1.0"
         assert header.endswith("\n")
         assert all(len(line) <= 100 for line in lines)
 
@@ -289,7 +289,7 @@ class TestHeader:
         assert parse_header("") is None
 
     def test_parse_header_malformed(self) -> None:
-        broken = "# remora-fingerprint: v1\n# tshark: 4.6.6\n"
+        broken = "# wireseq-fingerprint: v1\n# tshark: 4.6.6\n"
         assert parse_header(broken) is None
 
 
@@ -966,7 +966,7 @@ class TestMainMultiDest:
             "--config",
             str(config_file),
             "--proto-dir",
-            str(root / "src/remora/proto"),
+            str(root / "src/wireseq/proto"),
             "--packages-dir",
             str(root / "packages"),
         ]
@@ -977,9 +977,9 @@ class TestMainMultiDest:
         self._patch_tshark(monkeypatch, TestGenerateDistributions.DUMP)
         config_file = self._write_repo_config(tmp_path)
         assert main(self._argv("write", config_file, tmp_path)) == 0
-        assert (tmp_path / "src/remora/proto/_extras.py").is_file()
-        assert (tmp_path / "packages/remora-wireless/src/remora/proto/wlan.py").is_file()
-        assert (tmp_path / "packages/remora-wireless/src/remora/proto/wlan.pyi").is_file()
+        assert (tmp_path / "src/wireseq/proto/_extras.py").is_file()
+        assert (tmp_path / "packages/wireseq-wireless/src/wireseq/proto/wlan.py").is_file()
+        assert (tmp_path / "packages/wireseq-wireless/src/wireseq/proto/wlan.pyi").is_file()
         assert "5 artifact(s)" in capsys.readouterr().out
 
     def test_check_flags_missing_extras_dir(
@@ -992,9 +992,9 @@ class TestMainMultiDest:
         assert main(self._argv("check", config_file, tmp_path)) == 0
         assert "5 artifact(s)" in capsys.readouterr().out
 
-        shutil.rmtree(tmp_path / "packages/remora-wireless")
+        shutil.rmtree(tmp_path / "packages/wireseq-wireless")
         assert main(self._argv("check", config_file, tmp_path)) == 1
-        assert "remora-wireless" in capsys.readouterr().err
+        assert "wireseq-wireless" in capsys.readouterr().err
 
     def test_check_reports_a_stale_distribution_directory(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -1016,7 +1016,7 @@ class TestMainMultiDest:
         capsys.readouterr()
         assert main(self._argv("check", config_file, tmp_path)) == 1
         captured = capsys.readouterr()
-        assert "remora-wireless" in captured.err
+        assert "wireseq-wireless" in captured.err
         assert "wlan.py" in captured.err
 
     def test_check_ignores_unfingerprinted_files_in_a_stale_dir(
@@ -1025,7 +1025,7 @@ class TestMainMultiDest:
         self._patch_tshark(monkeypatch, TestGenerateDistributions.DUMP)
         config_file = self._write_repo_config(tmp_path)
         assert main(self._argv("write", config_file, tmp_path)) == 0
-        stale = tmp_path / "packages/remora-wireless/src/remora/proto"
+        stale = tmp_path / "packages/wireseq-wireless/src/wireseq/proto"
         for path in sorted(stale.iterdir()):
             path.unlink()
         (stale / "__init__.py").write_text("# hand-written\n", encoding="utf-8")
@@ -1042,7 +1042,7 @@ class TestMainMultiDest:
         self._patch_tshark(monkeypatch, TestGenerateDistributions.DUMP)
         config_file = self._write_repo_config(tmp_path)
         assert main(self._argv("write", config_file, tmp_path)) == 0
-        drifted = tmp_path / "packages/remora-wireless/src/remora/proto/wlan.py"
+        drifted = tmp_path / "packages/wireseq-wireless/src/wireseq/proto/wlan.py"
         drifted.write_text(drifted.read_text(encoding="utf-8") + "# stale\n", encoding="utf-8")
         capsys.readouterr()
         assert main(self._argv("check", config_file, tmp_path)) == 1
@@ -1052,16 +1052,16 @@ class TestMainMultiDest:
 
 
 def test_codegen_package_is_runnable_as_a_module() -> None:
-    """``python -m remora.codegen`` needs a __main__ so runpy does not re-execute
+    """``python -m wireseq.codegen`` needs a __main__ so runpy does not re-execute
     fingerprint.py (which the package __init__ already imported) and warn.
 
     The spec is only located, never imported: importing it runs the CLI.
     """
-    assert importlib.util.find_spec("remora.codegen.__main__") is not None
+    assert importlib.util.find_spec("wireseq.codegen.__main__") is not None
 
 
 def test_codegen_package_reexports() -> None:
-    import remora.codegen as codegen
+    import wireseq.codegen as codegen
 
     for name in (
         "Artifact",

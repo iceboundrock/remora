@@ -15,9 +15,9 @@ from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from remora.fields import FieldRef
-from remora.reader.fields_reader import OCC_SEP, UNIT_SEP
-from remora.workspace import Workspace
+from wireseq.fields import FieldRef
+from wireseq.reader.fields_reader import OCC_SEP, UNIT_SEP
+from wireseq.workspace import Workspace
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection

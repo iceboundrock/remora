@@ -5,7 +5,7 @@ rows; this suite materializes a real capture with a real tshark and then checks
 the rollups against **tshark's own conversation statistics** — ``tshark -q -z
 conv,tcp`` and ``-z conv,udp`` — parsed out of a live run rather than copied
 into a constant. That is the point of an integration test here: a hard-coded
-expectation cannot show that Remora and tshark count the same thing.
+expectation cannot show that Wireseq and tshark count the same thing.
 
 They can only agree if ``byte_count`` means what tshark's Bytes column means,
 which is frame bytes on the wire — hence ``frame.len`` as the source field.
@@ -25,10 +25,10 @@ import pytest
 
 pytest.importorskip("duckdb")
 
-from remora import IP, TCP, UDP
-from remora.capture import _resolve_tshark
-from remora.fields import FieldRef
-from remora.workspace import MissingStreamFieldsError, Workspace
+from wireseq import IP, TCP, UDP
+from wireseq.capture import _resolve_tshark
+from wireseq.fields import FieldRef
+from wireseq.workspace import MissingStreamFieldsError, Workspace
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
 TCP_MIXED = FIXTURES_DIR / "tcp_mixed.pcap"
@@ -53,13 +53,13 @@ STREAM_FIELDS: list[FieldRef[Any]] = [
     UDP.dstport,
 ]
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]
@@ -126,7 +126,7 @@ def tshark_conversations(pcap: Path, protocol: str) -> dict[tuple[str, int], Con
     return conversations
 
 
-def remora_conversations(ws: Workspace, protocol: str) -> dict[tuple[str, int], Conversation]:
+def wireseq_conversations(ws: Workspace, protocol: str) -> dict[tuple[str, int], Conversation]:
     """The same shape, read back out of ``main.streams``."""
     with ws.read() as con:
         rows = con.execute(
@@ -156,7 +156,7 @@ def assert_matches_tshark(ws: Workspace, pcap: Path, protocol: str, *, expected:
     # Non-empty and of the expected size, so two empty dicts cannot pass and a
     # tshark that grew a different table shape is caught rather than skipped.
     assert len(ground_truth) == expected
-    built = remora_conversations(ws, protocol)
+    built = wireseq_conversations(ws, protocol)
     assert built.keys() == ground_truth.keys()
     for endpoint, truth in ground_truth.items():
         mine = built[endpoint]

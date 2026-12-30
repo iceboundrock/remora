@@ -20,42 +20,42 @@ from typing import TypeVar, assert_type, cast
 import pytest
 
 from conftest import FakePacket
-from remora import values
-from remora.codegen.mangle import mangle_field
-from remora.expr import Comparison
-from remora.fields import FieldRef, Packet
-from remora.proto import DNS, IP, TCP
-from remora.proto import arp as arp_mod
-from remora.proto import dhcp as dhcp_mod
-from remora.proto import dhcpv6 as dhcpv6_mod
-from remora.proto import dns as dns_mod
-from remora.proto import eth as eth_mod
-from remora.proto import ftp as ftp_mod
-from remora.proto import gre as gre_mod
-from remora.proto import http as http_mod
-from remora.proto import http2 as http2_mod
-from remora.proto import icmp as icmp_mod
-from remora.proto import icmpv6 as icmpv6_mod
-from remora.proto import igmp as igmp_mod
-from remora.proto import imap as imap_mod
-from remora.proto import ip as ip_mod
-from remora.proto import ipv6 as ipv6_mod
-from remora.proto import llc as llc_mod
-from remora.proto import ntp as ntp_mod
-from remora.proto import pop as pop_mod
-from remora.proto import quic as quic_mod
-from remora.proto import rtp as rtp_mod
-from remora.proto import sctp as sctp_mod
-from remora.proto import sip as sip_mod
-from remora.proto import smtp as smtp_mod
-from remora.proto import snmp as snmp_mod
-from remora.proto import ssh as ssh_mod
-from remora.proto import stp as stp_mod
-from remora.proto import tcp as tcp_mod
-from remora.proto import tls as tls_mod
-from remora.proto import udp as udp_mod
-from remora.proto import vlan as vlan_mod
-from remora.proto._meta import ProtocolBase
+from wireseq import values
+from wireseq.codegen.mangle import mangle_field
+from wireseq.expr import Comparison
+from wireseq.fields import FieldRef, Packet
+from wireseq.proto import DNS, IP, TCP
+from wireseq.proto import arp as arp_mod
+from wireseq.proto import dhcp as dhcp_mod
+from wireseq.proto import dhcpv6 as dhcpv6_mod
+from wireseq.proto import dns as dns_mod
+from wireseq.proto import eth as eth_mod
+from wireseq.proto import ftp as ftp_mod
+from wireseq.proto import gre as gre_mod
+from wireseq.proto import http as http_mod
+from wireseq.proto import http2 as http2_mod
+from wireseq.proto import icmp as icmp_mod
+from wireseq.proto import icmpv6 as icmpv6_mod
+from wireseq.proto import igmp as igmp_mod
+from wireseq.proto import imap as imap_mod
+from wireseq.proto import ip as ip_mod
+from wireseq.proto import ipv6 as ipv6_mod
+from wireseq.proto import llc as llc_mod
+from wireseq.proto import ntp as ntp_mod
+from wireseq.proto import pop as pop_mod
+from wireseq.proto import quic as quic_mod
+from wireseq.proto import rtp as rtp_mod
+from wireseq.proto import sctp as sctp_mod
+from wireseq.proto import sip as sip_mod
+from wireseq.proto import smtp as smtp_mod
+from wireseq.proto import snmp as snmp_mod
+from wireseq.proto import ssh as ssh_mod
+from wireseq.proto import stp as stp_mod
+from wireseq.proto import tcp as tcp_mod
+from wireseq.proto import tls as tls_mod
+from wireseq.proto import udp as udp_mod
+from wireseq.proto import vlan as vlan_mod
+from wireseq.proto._meta import ProtocolBase
 
 SEEDS: list[tuple[ModuleType, type[ProtocolBase]]] = [
     (arp_mod, arp_mod.ARP),

@@ -17,7 +17,7 @@ def test_importing_the_backend_does_not_import_duckdb() -> None:
     # must not pull the optional dependency in, even where it is installed.
     code = (
         "import sys\n"
-        "import remora.compile.sql\n"
+        "import wireseq.compile.sql\n"
         "assert 'duckdb' not in sys.modules, 'duckdb imported by the sql backend'\n"
     )
     proc = subprocess.run(

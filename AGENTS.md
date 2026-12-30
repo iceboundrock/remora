@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository. This file holds what ever
 
 ## Project
 
-Remora is a type-safe Python DSL for Wireshark/tshark capture analysis. v1 supports Linux and macOS only: native Windows is not supported or tested, and WSL 2 is untested and unsupported, so do not add Windows-specific code or tests (#189). It drives tshark subprocesses directly (no pyshark): field access is statically typed via `.pyi` stubs, display filters are built from expression trees instead of strings, and predicates are pushed down to tshark where possible. A DuckDB workspace (`remora[workspace]`) caches dissected fields as columns so repeat queries never re-parse the pcap.
+Wireseq turns network captures into large, ordered datasets for validating and demonstrating [SeqFrame](https://github.com/seqframe/seqframe); that is its main purpose (#166). It is also a type-safe Python DSL for Wireshark/tshark capture analysis that works without SeqFrame. It was called Remora before #198, so older issues and PRs use that name. v1 supports Linux and macOS only: native Windows is not supported or tested, and WSL 2 is untested and unsupported, so do not add Windows-specific code or tests (#189). It drives tshark subprocesses directly (no pyshark): field access is statically typed via `.pyi` stubs, display filters are built from expression trees instead of strings, and predicates are pushed down to tshark where possible. A DuckDB workspace (`wireseq[workspace]`) caches dissected fields as columns so repeat queries never re-parse the pcap.
 
 Work is organized by milestone epics (#40 M1 kernel, #41 M2 codegen, #42 M3 polish, #43 M4 DuckDB workspace). Design rationale lives in the issue that made the decision. When an `AGENTS.md` cites `#<n>`, `gh issue view <n> --comments` has the full argument.
 
@@ -12,10 +12,10 @@ Durable documentation lives in `docs/`. Each document and the module it describe
 
 | Document | Chinese | Covers | Module |
 | --- | --- | --- | --- |
-| `docs/semantics.md` | `docs/zh/semantics.md` | Absent-field truth table, regex support matrix, portable-text guard, `-T fields` escape table | `src/remora/compile/`, `src/remora/reader/` |
-| `docs/workspace.md` | `docs/zh/workspace.md` | Cache keys, hit/backfill/refuse, modes and locking, `compact()`, export, annotations, streams, attach | `src/remora/workspace/` |
-| `docs/ordering.md` | `docs/zh/ordering.md` | Capture, packet and stream keys, logical orders versus physical layout, when `assume_sorted` is justified | `src/remora/workspace/` |
-| `docs/codegen.md` | `docs/zh/codegen.md` | Docker regeneration recipe, drift-check triage, `psdsl gen` worked example | `src/remora/codegen/`, `src/remora/proto/` |
+| `docs/semantics.md` | `docs/zh/semantics.md` | Absent-field truth table, regex support matrix, portable-text guard, `-T fields` escape table | `src/wireseq/compile/`, `src/wireseq/reader/` |
+| `docs/workspace.md` | `docs/zh/workspace.md` | Cache keys, hit/backfill/refuse, modes and locking, `compact()`, export, annotations, streams, attach | `src/wireseq/workspace/` |
+| `docs/ordering.md` | `docs/zh/ordering.md` | Capture, packet and stream keys, logical orders versus physical layout, when `assume_sorted` is justified | `src/wireseq/workspace/` |
+| `docs/codegen.md` | `docs/zh/codegen.md` | Docker regeneration recipe, drift-check triage, `psdsl gen` worked example | `src/wireseq/codegen/`, `src/wireseq/proto/` |
 
 When creating or updating durable documentation — including product requirements, design documents, decision records (ADRs), maintenance/operations guides, user manuals, and reference docs under `docs/` — create or update its Chinese counterpart in sync at the mirrored path under `docs/zh/` (for example, `docs/<name>.md` ↔ `docs/zh/<name>.md`, `docs/adr/<name>.md` ↔ `docs/zh/adr/<name>.md`) in the same change. Keep structure, technical contracts, tables, caveats, code examples, and cross-links aligned between both languages, and run `ruff format --check .` to verify code fences in all Markdown files.
 
@@ -37,7 +37,7 @@ uv run mypy --strict .github/scripts/check_stub_resolution.py  # extras stubs, e
 
 The CI gate is all five: `ruff check`, `ruff format --check`, `mypy --strict src tests`, the stub check, and `pytest`. Run it before committing.
 
-- The stub check keeps `from remora.proto.wlan import WLAN` typed in an editable or multi-root layout (#77).
+- The stub check keeps `from wireseq.proto.wlan import WLAN` typed in an editable or multi-root layout (#77).
 - macOS has its own workflow, `.github/workflows/macos.yml`, which runs `mypy --strict src tests` and `pytest -m "not integration"` on `macos-latest`. It runs daily when `main` has a commit it has not passed on, and on `v*` tags, not on pull requests. For a change that could behave differently on macOS, run it on the branch with `gh workflow run macos.yml --ref <branch>`. The tshark integration suite runs on Linux only. `tests/AGENTS.md` has what each leg runs.
 
 ## Workflow
@@ -62,16 +62,16 @@ Query data flow: **Expr IR → planner → tshark argv → reader → RawPacket 
 
 | Directory | Holds |
 | --- | --- |
-| `src/remora/` | Core contracts every other package builds on: the expression IR, the ftype mapping, `RawPacket`/`Field`, the planner, `Capture` |
-| `src/remora/compile/` | The three backends that lower one `Expr`: display filter, Python predicate, DuckDB SQL |
-| `src/remora/reader/` | tshark subprocess lifecycle and the `-T fields` / `-T ek` parsers |
-| `src/remora/proto/` | Generated protocol modules, the frozen compact-table format, extras grafting |
-| `src/remora/codegen/` | `tshark -G fields` dump → protocol modules |
-| `src/remora/workspace/` | DuckDB workspace: layout, cache keys, materialize, modes and locking, `compact()`, export, annotations, streams, query, attach |
-| `packages/` | The `remora-<extra>` distributions of generated protocol modules |
+| `src/wireseq/` | Core contracts every other package builds on: the expression IR, the ftype mapping, `RawPacket`/`Field`, the planner, `Capture` |
+| `src/wireseq/compile/` | The three backends that lower one `Expr`: display filter, Python predicate, DuckDB SQL |
+| `src/wireseq/reader/` | tshark subprocess lifecycle and the `-T fields` / `-T ek` parsers |
+| `src/wireseq/proto/` | Generated protocol modules, the frozen compact-table format, extras grafting |
+| `src/wireseq/codegen/` | `tshark -G fields` dump → protocol modules |
+| `src/wireseq/workspace/` | DuckDB workspace: layout, cache keys, materialize, modes and locking, `compact()`, export, annotations, streams, query, attach |
+| `packages/` | The `wireseq-<extra>` distributions of generated protocol modules |
 | `tests/` | Test doubles, dependency guards, the CI legs, integration suites |
 
-Each directory in the table has an `AGENTS.md` scoped to its whole tree, so `src/remora/AGENTS.md` also applies inside every subpackage. A sibling `CLAUDE.md` containing `@AGENTS.md` makes Claude Code load it on demand; add both files together when you add a directory.
+Each directory in the table has an `AGENTS.md` scoped to its whole tree, so `src/wireseq/AGENTS.md` also applies inside every subpackage. A sibling `CLAUDE.md` containing `@AGENTS.md` makes Claude Code load it on demand; add both files together when you add a directory.
 
 ## Non-code artifacts
 

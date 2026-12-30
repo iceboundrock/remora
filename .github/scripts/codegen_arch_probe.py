@@ -14,9 +14,9 @@ restates a version number) and a mismatch exits 2 without probing, because
 evidence gathered under the wrong toolchain would compare two architectures
 that were never running the same build.
 
-The dump transforms are imported from ``remora.codegen.fingerprint`` rather
+The dump transforms are imported from ``wireseq.codegen.fingerprint`` rather
 than reimplemented, so a run here and a run inside
-``python -m remora.codegen write`` can never disagree. Only the standard
+``python -m wireseq.codegen write`` can never disagree. Only the standard
 library is needed beyond the checkout itself, so the runners in
 ``codegen-arch-verify.yml`` need no virtualenv.
 
@@ -34,7 +34,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from remora.codegen.fingerprint import (  # noqa: E402
+from wireseq.codegen.fingerprint import (  # noqa: E402
     canonicalize_dump,
     find_tshark,
     load_config,

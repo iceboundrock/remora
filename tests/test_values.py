@@ -1,4 +1,4 @@
-"""Tests for remora.values: typed value conversion for tshark field types."""
+"""Tests for wireseq.values: typed value conversion for tshark field types."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from uuid import UUID
 
 import pytest
 
-from remora.values import FTYPE_TABLE, FTypeInfo, coerce_literal, convert, get_info
+from wireseq.values import FTYPE_TABLE, FTypeInfo, coerce_literal, convert, get_info
 
 _INT_FTYPES = [
     "FT_UINT8",
