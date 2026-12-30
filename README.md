@@ -1,14 +1,43 @@
 # Remora
 
-A type-safe Python DSL for analyzing Wireshark/tshark capture files.
+Remora turns network captures into large, ordered datasets for validating and
+demonstrating [SeqFrame](https://github.com/seqframe/seqframe), a Python library
+for data whose row order matters.
 
-Remora gives Python developers typed protocol fields and composable queries
-instead of hand-written display-filter strings and dynamic field access. It
-drives tshark directly, pushes supported filters down to it, and can optionally
-cache selected fields in a DuckDB workspace for repeated analysis. It does not
-depend on pyshark.
+It is also a type-safe Python DSL for Wireshark/tshark capture files, and works
+on its own without SeqFrame. It gives Python developers typed protocol fields
+and composable queries instead of hand-written display-filter strings and
+dynamic field access. It drives tshark directly, pushes supported filters down
+to it, and can optionally cache selected fields in a DuckDB workspace for
+repeated analysis. It does not depend on pyshark.
 
-## Why Remora?
+## Remora and SeqFrame
+
+Network captures suit ordered computation. They are easy to record or generate
+at any size, and questions about them often depend on order: how long a
+connection was idle, which side spoke next, whether a handshake completed.
+Packets from many connections arrive interleaved, timestamps can tie or step
+back, and fields can be missing, so captures also exercise cases that a
+pre-sorted dataset does not.
+
+The path between the two projects is a Parquet file:
+
+1. Remora reads the fields you choose through tshark into a
+   [DuckDB workspace](#duckdb-workspace).
+2. `export_parquet()` writes them to a file.
+3. SeqFrame reads that file, sorts it by an explicit key and does the ordered
+   computation. [Packet ordering](docs/ordering.md) defines the keys.
+
+Remora keeps the protocol knowledge and SeqFrame the general ordered
+computation. Neither installs the other, and Remora ships no SeqFrame adapter,
+so examples use SeqFrame's own API.
+
+**Status:** the export works today. The SeqFrame examples, correctness checks and
+benchmarks are planned in [M6 (#167)](https://github.com/iceboundrock/remora/issues/167)
+and not yet in this repository. Loading a large capture into a workspace is also
+slow for now ([#194](https://github.com/iceboundrock/remora/issues/194)).
+
+## Why the typed DSL?
 
 Compared with a string-based pyshark query:
 
@@ -326,14 +355,18 @@ pinned tshark toolchain and drift-check procedure.
 
 ## Roadmap
 
-The milestone epics record their scope and remaining work:
+The [project roadmap (#166)](https://github.com/iceboundrock/remora/issues/166)
+holds the current order of work.
 
+- In progress: [M6 SeqFrame validation and demos (#167)](https://github.com/iceboundrock/remora/issues/167).
 - Completed: [M1 typed capture queries (#40)](https://github.com/iceboundrock/remora/issues/40),
   [M2 generation and distribution (#41)](https://github.com/iceboundrock/remora/issues/41),
-  and [M3 operators, validation and docs (#42)](https://github.com/iceboundrock/remora/issues/42).
-- In progress: [M4 DuckDB workspace (#43)](https://github.com/iceboundrock/remora/issues/43).
-  The workspace features shown above are already implemented; the epic tracks
-  outstanding work.
+  [M3 operators, validation and docs (#42)](https://github.com/iceboundrock/remora/issues/42),
+  [M4 DuckDB workspace (#43)](https://github.com/iceboundrock/remora/issues/43)
+  and [M5 hardening (#106)](https://github.com/iceboundrock/remora/issues/106).
+
+The general capture features get bug fixes. New work on them is taken on when
+SeqFrame validation or a demo needs it.
 
 ## License and support
 
