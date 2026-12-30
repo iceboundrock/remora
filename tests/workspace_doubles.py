@@ -102,6 +102,30 @@ class FakeRunner:
             raise self._failure()
 
 
+class SpyCon:
+    """Connection proxy recording each bulk write's row count and input consumed.
+
+    A bulk write binds one list per column, so the first parameter's length is
+    the batch's. There is deliberately no ``executemany``: it runs one statement
+    per row, and a pipeline that went back to it (#194) fails here instead of
+    only getting slower.
+    """
+
+    def __init__(self, con: DuckDBPyConnection, runner: FakeRunner) -> None:
+        self._con = con
+        self._runner = runner
+        self._writes: list[tuple[str, int, int]] = []
+
+    def execute(self, sql: str, parameters: Any = None) -> Any:
+        if "unnest(?" in sql:
+            self._writes.append((sql, len(parameters[0]), self._runner.pulled))
+        return self._con.execute(sql, parameters)
+
+    def batches(self, head: str) -> list[tuple[int, int]]:
+        """``(rows, lines pulled so far)`` per bulk write starting with ``head``."""
+        return [(rows, pulled) for sql, rows, pulled in self._writes if sql.startswith(head)]
+
+
 def make_pcap(tmp_path: Path, name: str = "cap.pcap", filler: bytes = b"\x00") -> Path:
     """A real (tiny) file for make_cache_key to fingerprint; tshark never runs."""
     pcap = tmp_path / name

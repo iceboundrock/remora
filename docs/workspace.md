@@ -337,7 +337,11 @@ Two consequences that surprise people:
 spawn, read, append every batch — is inside one transaction, which is what makes
 a failure roll back every row *and* every added column. On a large capture that
 is a long exclusive lock; plan for it, and materialize before you hand the file
-to other readers.
+to other readers. Dissecting and parsing take most of that time, not the write: a
+synthetic capture of one million TCP packets with four fields took about 20
+seconds on a 2017 desktop CPU (i7-8700K, TShark 5.0.1, duckdb 2.0.1). Rows are
+written `batch_size` at a time (1,024 by default), so a capture's size does not
+decide how many of them Python holds.
 
 **Query iteration is not streaming**, deliberately: the whole result set is
 fetched inside one `read()` block and decoded afterwards, so a half-consumed
