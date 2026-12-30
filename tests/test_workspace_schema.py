@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -657,7 +658,7 @@ class TestCacheKeys:
 
     def test_unfiltered_dfilter_is_none(self, con: DuckDBPyConnection) -> None:
         record = self.make_record()
-        unfiltered = CacheKeyRecord(**{**record.__dict__, "dfilter": None})
+        unfiltered = replace(record, dfilter=None)
         record_cache_key(con, unfiltered)
         assert read_cache_key(con, "deadbeef") == unfiltered
 
@@ -682,14 +683,14 @@ class TestCacheKeys:
         assert argv[0] == "tshark"
 
     def test_empty_field_set_round_trips(self, con: DuckDBPyConnection) -> None:
-        record = CacheKeyRecord(**{**self.make_record().__dict__, "fields": (), "argv": ()})
+        record = replace(self.make_record(), fields=(), argv=())
         record_cache_key(con, record)
         assert read_cache_key(con, "deadbeef") == record
 
     def test_rerecording_a_key_updates_it(self, con: DuckDBPyConnection) -> None:
         record = self.make_record()
         record_cache_key(con, record)
-        record_cache_key(con, CacheKeyRecord(**{**record.__dict__, "tshark_version": "4.7.0"}))
+        record_cache_key(con, replace(record, tshark_version="4.7.0"))
         stored = read_cache_key(con, "deadbeef")
         assert stored is not None
         assert stored.tshark_version == "4.7.0"

@@ -56,7 +56,7 @@ psdsl = "wireseq.codegen.cli:main"
 [dependency-groups]
 dev = [
     "duckdb>=2.0.0",
-    "mypy>=2.4.1",
+    "mypy>=2.5.0",
     # Shipped to users as the optional "arrow" extra; here unconditionally,
     # because the Arrow tests must run whether or not a user would install it.
     "pyarrow>=16",
