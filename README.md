@@ -69,7 +69,9 @@ without re-dissecting the capture each time.
   supported or tested. Windows users may be able to run Remora under WSL 2, which
   is untested and unsupported.
 - Python 3.13 or later. CI runs the full suite on Linux with Python 3.13 and 3.14,
-  and the tests that need no tshark on macOS (Apple Silicon) with Python 3.13.
+  and the tests that need no tshark on macOS (Apple Silicon) with Python 3.13. The
+  macOS tests run daily when `main` has changed and on release tags, not on every
+  pull request.
 - [tshark](https://www.wireshark.org/download.html) from a
   [supported release series](#supported-wiresharktshark-versions), installed and on `PATH`.
   Alternatively, set `TSHARK` or pass `tshark="/path/to/tshark"` to `Capture`.

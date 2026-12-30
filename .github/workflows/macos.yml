@@ -1,0 +1,67 @@
+# Issue #189: Remora v1 supports Linux and macOS. This is the macOS leg, on
+# Apple Silicon: the typecheck and the suite that needs no tshark (the runner
+# has none). The tshark integration suite runs on Linux only for now.
+#
+# It is separate from ci.yml because GitHub's hosted macOS arm64 capacity is
+# short: jobs regularly fail after 15 minutes with "not acquired by Runner",
+# which turned pull requests and main red for reasons unrelated to the code. So
+# it runs once a day when main has a commit it has not passed on yet, and on
+# every release tag. Use `workflow_dispatch` to run it against a branch.
+name: macOS
+
+on:
+  schedule:
+    # Off the top of the hour, when scheduled runs are most often delayed.
+    - cron: "17 10 * * *"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # Decides whether a scheduled run has anything to test: it does unless this
+  # workflow already succeeded on the same commit. Asking for a success, rather
+  # than for commits in the last 24 hours, means a day lost to runner capacity is
+  # retried the next day. A run that skips the suite also counts as a success,
+  # but it can only skip after a real one on that commit.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: Skip a scheduled run on an already tested commit
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/macos.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)
+            echo "successful runs on $GITHUB_SHA: $passed"
+            if [ "$passed" -gt 0 ]; then run=false; fi
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
+  macos:
+    name: unit and workspace suites on macOS (#189)
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: uv sync
+      - name: Typecheck
+        run: uv run mypy --strict src tests
+      - name: Test
+        run: uv run pytest -rs -m "not integration"
+        env:
+          REMORA_REQUIRE_DUCKDB: "1"

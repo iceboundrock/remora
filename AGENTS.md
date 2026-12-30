@@ -38,7 +38,7 @@ uv run mypy --strict .github/scripts/check_stub_resolution.py  # extras stubs, e
 The CI gate is all five: `ruff check`, `ruff format --check`, `mypy --strict src tests`, the stub check, and `pytest`. Run it before committing.
 
 - The stub check keeps `from remora.proto.wlan import WLAN` typed in an editable or multi-root layout (#77).
-- The `macos` CI job runs `mypy --strict src tests` and `pytest -m "not integration"` on `macos-latest`. The tshark integration suite runs on Linux only. `tests/AGENTS.md` has what each leg runs.
+- macOS has its own workflow, `.github/workflows/macos.yml`, which runs `mypy --strict src tests` and `pytest -m "not integration"` on `macos-latest`. It runs daily when `main` has a commit it has not passed on, and on `v*` tags, not on pull requests. For a change that could behave differently on macOS, run it on the branch with `gh workflow run macos.yml --ref <branch>`. The tshark integration suite runs on Linux only. `tests/AGENTS.md` has what each leg runs.
 
 ## Workflow
 

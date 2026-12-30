@@ -58,27 +58,6 @@ jobs:
           REMORA_REQUIRE_TSHARK: "1"
           REMORA_REQUIRE_DUCKDB: "1"
 
-  # Issue #189: Remora v1 supports Linux and macOS. This is the macOS leg, on
-  # Apple Silicon: the typecheck and the suite that needs no tshark (the runner
-  # has none). The tshark integration suite runs on Linux only for now.
-  macos:
-    name: unit and workspace suites on macOS (#189)
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          python-version: "3.13"
-      - name: Install
-        run: uv sync
-      - name: Typecheck
-        run: uv run mypy --strict src tests
-      - name: Test
-        run: uv run pytest -rs -m "not integration"
-        env:
-          REMORA_REQUIRE_DUCKDB: "1"
-
   codegen-drift:
     runs-on: ubuntu-24.04
     steps:
