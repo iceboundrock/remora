@@ -13,11 +13,11 @@ from typing import Any
 
 import pytest
 
-import remora.workspace.workspace as workspace_module
-from remora.workspace.errors import SchemaVersionError, WorkspaceError, WorkspaceModeError
-from remora.workspace.permissions import copy_permissions
-from remora.workspace.schema import SCHEMA_VERSION
-from remora.workspace.workspace import Workspace
+import wireseq.workspace.workspace as workspace_module
+from wireseq.workspace.errors import SchemaVersionError, WorkspaceError, WorkspaceModeError
+from wireseq.workspace.permissions import copy_permissions
+from wireseq.workspace.schema import SCHEMA_VERSION
+from wireseq.workspace.workspace import Workspace
 
 duckdb = pytest.importorskip("duckdb")
 
@@ -39,10 +39,10 @@ def _stagings(path: Path) -> list[Path]:
     expected = workspace_module._staging_marker(path.name)
     found = []
     for p in path.parent.iterdir():
-        if not p.name.startswith("remora-compact-") or p.is_symlink() or not p.is_dir():
+        if not p.name.startswith("wireseq-compact-") or p.is_symlink() or not p.is_dir():
             continue
         with contextlib.suppress(OSError):
-            if (p / "remora-compact").read_bytes().startswith(expected):
+            if (p / "wireseq-compact").read_bytes().startswith(expected):
                 found.append(p)
     return sorted(found)
 
@@ -130,7 +130,7 @@ class TestLifecycle:
         path = tmp_path / "plain.duckdb"
         con = duckdb.connect(str(path))
         con.close()
-        with pytest.raises(SchemaVersionError, match="not a remora workspace"):
+        with pytest.raises(SchemaVersionError, match="not a wireseq workspace"):
             Workspace(path).open()
 
     def test_rw_rejects_newer_schema_version(self, tmp_path: Path) -> None:
@@ -177,13 +177,13 @@ class TestLifecycle:
         message = str(excinfo.value)
         assert "1" in message
         assert str(SCHEMA_VERSION) in message
-        assert "older remora" in message
+        assert "older wireseq" in message
         assert "recreate the workspace" in message
 
     def test_ro_rejects_a_version_1_workspace(self, tmp_path: Path) -> None:
         path = tmp_path / "v1.duckdb"
         self._make_v1_workspace(path)
-        with pytest.raises(SchemaVersionError, match="older remora"):
+        with pytest.raises(SchemaVersionError, match="older wireseq"):
             Workspace(path).open()
 
     @pytest.mark.parametrize(
@@ -202,14 +202,14 @@ class TestLifecycle:
         # holding only a view (the reviewer's reproduction), a sequence, a
         # macro, a type or a schema is foreign all the same, and _is_empty
         # counting only duckdb_tables() used to classify it as fresh, graft
-        # the remora schema onto it, and accept it.
+        # the wireseq schema onto it, and accept it.
         path = tmp_path / "foreign.duckdb"
         con = duckdb.connect(str(path))
         con.execute(ddl)
         con.close()
-        with pytest.raises(SchemaVersionError, match="not a remora workspace"):
+        with pytest.raises(SchemaVersionError, match="not a wireseq workspace"):
             Workspace(path, mode="rw").open()
-        # Refused means untouched: no remora catalog was created.
+        # Refused means untouched: no wireseq catalog was created.
         con = duckdb.connect(str(path), read_only=True)
         try:
             row = con.execute(
@@ -336,7 +336,7 @@ def hook(src, dst):
 
 os.replace = hook
 
-from remora.workspace import Workspace
+from wireseq.workspace import Workspace
 
 ws = Workspace(sys.argv[1], mode="rw")
 ws.open()
@@ -350,7 +350,7 @@ ws.compact()
 _FAIL_AND_BLOCK_IN_CLEANUP = """
 import sys
 
-import remora.workspace.workspace as workspace_module
+import wireseq.workspace.workspace as workspace_module
 
 real_remove = workspace_module._remove_staging
 state = {"failed": False, "parked": False}
@@ -369,7 +369,7 @@ def remove(staging, name):
 workspace_module.copy_permissions = fail
 workspace_module._remove_staging = remove
 
-from remora.workspace import Workspace
+from wireseq.workspace import Workspace
 
 ws = Workspace(sys.argv[1], mode="rw")
 ws.open()
@@ -396,7 +396,7 @@ def hook(src, dst):
 
 os.replace = hook
 
-from remora.workspace import Workspace
+from wireseq.workspace import Workspace
 
 ws = Workspace(sys.argv[1], mode="rw")
 ws.open()
@@ -414,7 +414,7 @@ import sys
 
 import duckdb
 
-import remora.workspace.workspace as workspace_module
+import wireseq.workspace.workspace as workspace_module
 
 real_copy = workspace_module.copy_permissions
 
@@ -425,7 +425,7 @@ def park(src, dst):
 
 workspace_module.copy_permissions = park
 
-from remora.workspace import Workspace
+from wireseq.workspace import Workspace
 
 held = duckdb.connect(sys.argv[1], read_only=False)
 ws = Workspace(sys.argv[2], mode="rw")
@@ -442,7 +442,7 @@ print("DONE", flush=True)
 # compact's claim-to-connect window.
 _CHILD_COMPACT = """
 import sys
-from remora.workspace import Workspace
+from wireseq.workspace import Workspace
 
 ws = Workspace(sys.argv[1], mode="rw")
 ws.open()
@@ -585,14 +585,14 @@ class TestCompact:
         (tmp_path / "ws.duckdb.compacting.wal").write_bytes(b"someone else's file")
         (tmp_path / "ws.duckdb.compacting.new").mkdir()
         (tmp_path / "ws.duckdb.compacting.new" / "ws.duckdb").write_bytes(b"theirs")
-        unmarked = tmp_path / ("remora-compact-" + "1" * 16)
+        unmarked = tmp_path / ("wireseq-compact-" + "1" * 16)
         unmarked.mkdir()
         (unmarked / "compact.duckdb").write_bytes(b"theirs")
         foreign = workspace_module._make_staging(tmp_path / "other.duckdb")
         (foreign / "compact.duckdb").write_bytes(b"theirs")
         crowded = workspace_module._make_staging(path)
         (crowded / "notes.txt").write_bytes(b"put here by hand")
-        (tmp_path / ("remora-compact-" + "3" * 16)).write_bytes(b"a file")
+        (tmp_path / ("wireseq-compact-" + "3" * 16)).write_bytes(b"a file")
         before = _snapshot(tmp_path, but=path.name)
 
         def boom(src: Path, dst: Path) -> None:
@@ -913,7 +913,7 @@ class TestCompact:
         path = tmp_path / "ws.duckdb"
         with Workspace(path, mode="rw") as ws:
             pass
-        taken = tmp_path / ("remora-compact-" + "5" * 16)
+        taken = tmp_path / ("wireseq-compact-" + "5" * 16)
         taken.mkdir()
         (taken / "compact.duckdb").write_bytes(b"theirs")
         tokens = iter(["5" * 16, "6" * 16])
@@ -928,11 +928,11 @@ class TestCompact:
         monkeypatch.setattr(workspace_module, "copy_permissions", note)
         with Workspace(path, mode="rw") as ws:
             ws.compact()
-        assert used == [tmp_path / ("remora-compact-" + "6" * 16) / "compact.duckdb"]
+        assert used == [tmp_path / ("wireseq-compact-" + "6" * 16) / "compact.duckdb"]
         assert _snapshot(tmp_path, but=path.name) == before
 
     @pytest.mark.parametrize(
-        "name", ["remora-compact", "compact.duckdb", "remora-compact-" + "8" * 16]
+        "name", ["wireseq-compact", "compact.duckdb", "wireseq-compact-" + "8" * 16]
     )
     def test_workspace_named_like_compact_staging_compacts(self, tmp_path: Path, name: str) -> None:
         # R3-F2: no workspace name can collide with what compact puts in or
@@ -970,14 +970,14 @@ class TestCompact:
         assert sorted(p.name for p in tmp_path.iterdir()) == [name]
 
     def test_compact_leaves_other_workspaces_at_colliding_names_alone(self, tmp_path: Path) -> None:
-        # Workspaces named like an older remora's temp, like the marker, and
+        # Workspaces named like an older wireseq's temp, like the marker, and
         # like a staging directory, one of them open and one mid-compact in
         # another process, are neither removed nor disturbed.
         path = tmp_path / "ws.duckdb"
         others = [
             tmp_path / "ws.duckdb.compacting",
-            tmp_path / "remora-compact",
-            tmp_path / ("remora-compact-" + "4" * 16),
+            tmp_path / "wireseq-compact",
+            tmp_path / ("wireseq-compact-" + "4" * 16),
         ]
         for i, p in enumerate([path, *others]):
             with Workspace(p, mode="rw") as ws, ws.write() as con:
@@ -1650,7 +1650,7 @@ class TestCompact:
             assert proc.stdout.readline().strip() == "SWAPPED"
             # The first compact's staging directory, holding only its marker.
             (first,) = _stagings(path)
-            assert [p.name for p in first.iterdir()] == ["remora-compact"]
+            assert [p.name for p in first.iterdir()] == ["wireseq-compact"]
             stdin, stdout = proc.stdin, proc.stdout
             finished: list[str] = []
             successor: list[Path] = []
@@ -1740,7 +1740,7 @@ class TestCompact:
         (staging,) = _stagings(path)
         ready = _compact_temp(path)
         assert ready.is_file()
-        assert (staging / "remora-compact").is_file()
+        assert (staging / "wireseq-compact").is_file()
         assert ready.parent == staging
         assert stat.S_IMODE(os.lstat(ready).st_mode) == stat.S_IMODE(os.lstat(path).st_mode)
         with Workspace(path) as ws, ws.read() as con:
@@ -1784,7 +1784,7 @@ class TestCompact:
         # The compacted file is in place; its staging directory holds only
         # the marker.
         (staging,) = _stagings(path)
-        assert [p.name for p in staging.iterdir()] == ["remora-compact"]
+        assert [p.name for p in staging.iterdir()] == ["wireseq-compact"]
         with Workspace(path, mode="rw") as ws:
             ws.compact()
             with ws.read() as con:

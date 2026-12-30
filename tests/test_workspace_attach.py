@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-import remora.workspace.attach as attach_module
-import remora.workspace.workspace as workspace_module
-from remora.workspace.attach import (
+import wireseq.workspace.attach as attach_module
+import wireseq.workspace.workspace as workspace_module
+from wireseq.workspace.attach import (
     RESERVED_ALIASES,
     Attachment,
     apply_attachments,
@@ -21,9 +21,9 @@ from remora.workspace.attach import (
     is_duplicate_database_error,
     validate_alias,
 )
-from remora.workspace.errors import SchemaVersionError, WorkspaceAliasError, WorkspaceError
-from remora.workspace.schema import SCHEMA_VERSION, check_compatible, create_schema
-from remora.workspace.workspace import Mode, Workspace
+from wireseq.workspace.errors import SchemaVersionError, WorkspaceAliasError, WorkspaceError
+from wireseq.workspace.schema import SCHEMA_VERSION, check_compatible, create_schema
+from wireseq.workspace.workspace import Mode, Workspace
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
@@ -94,7 +94,7 @@ class TestAttachDatabase:
         self, con: DuckDBPyConnection, tmp_path: Path
     ) -> None:
         stale = make_peer(tmp_path / "old.duckdb", version="1")
-        with pytest.raises(SchemaVersionError, match="older remora"):
+        with pytest.raises(SchemaVersionError, match="older wireseq"):
             attach_database(con, Attachment("old", stale))
         # The failed attach left nothing behind.
         assert "old" not in attached_databases(con)
@@ -106,7 +106,7 @@ class TestAttachDatabase:
         other = duckdb.connect(str(blank))
         other.execute("SELECT 1")
         other.close()
-        with pytest.raises(SchemaVersionError, match="not a remora workspace"):
+        with pytest.raises(SchemaVersionError, match="not a wireseq workspace"):
             attach_database(con, Attachment("blank", blank))
         assert "blank" not in attached_databases(con)
 
@@ -357,7 +357,7 @@ class TestWorkspaceAttachRefusals:
             message = str(excinfo.value)
             assert str(stale) in message
             assert "'old'" in message
-            assert "older remora" in message
+            assert "older wireseq" in message
             assert dict(ws.attachments) == {}
 
     def test_foreign_file_names_the_path(self, tmp_path: Path) -> None:
@@ -582,13 +582,13 @@ class TestReplayRevalidation:
         with Workspace(make_workspace(tmp_path / "ws.duckdb"), mode="rw") as ws:
             ws.attach(peer, "peer")
             peer.unlink()
-            # A DuckDB database that is not a remora workspace, built the way
+            # A DuckDB database that is not a wireseq workspace, built the way
             # TestAttachDatabase builds one: no DDL, so no layout name is even
             # reachable from this file (see test_workspace_schema.py's rules).
             foreign = duckdb.connect(str(peer))
             foreign.execute("SELECT 1")
             foreign.close()
-            with pytest.raises(SchemaVersionError, match="not a remora workspace"), ws.read():
+            with pytest.raises(SchemaVersionError, match="not a wireseq workspace"), ws.read():
                 pass  # pragma: no cover - the body is never reached
 
     def test_stale_version_replacement_is_refused_on_replay(self, tmp_path: Path) -> None:
@@ -601,7 +601,7 @@ class TestReplayRevalidation:
                 pass  # pragma: no cover - the body is never reached
         message = str(caught.value)
         assert "cannot re-attach 'peer'" in message
-        assert "older remora" in message
+        assert "older wireseq" in message
 
     def test_refusal_leaves_no_alias_attached(self, tmp_path: Path) -> None:
         peer = make_workspace(tmp_path / "peer.duckdb")
@@ -788,7 +788,7 @@ class TestLiveAliasBindsToTheAttachedFile:
             ws.attach(peer, "peer")
             rewrite_in_place(peer, make_peer(tmp_path / "v1.duckdb", version="1"))
             ws.detach("peer")
-            with pytest.raises(SchemaVersionError, match="older remora"):
+            with pytest.raises(SchemaVersionError, match="older wireseq"):
                 ws.attach(peer, "peer")
 
 
@@ -872,7 +872,7 @@ class TestReplayIsAllOrNothing:
 
             with pytest.MonkeyPatch.context() as patch:
                 patch.setattr(attach_module, "detach_database", failing_detach)
-                with pytest.raises(SchemaVersionError, match="older remora"), ws.read():
+                with pytest.raises(SchemaVersionError, match="older wireseq"), ws.read():
                     pass  # pragma: no cover - the body is never reached
 
     def test_a_successful_replay_detaches_nothing(self, tmp_path: Path) -> None:
@@ -903,7 +903,7 @@ class TestCompactIsUnaffectedByAttachments:
 
 class TestPackageExports:
     def test_new_names_are_exported(self) -> None:
-        import remora.workspace as pkg
+        import wireseq.workspace as pkg
 
         for name in (
             "Attachment",

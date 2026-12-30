@@ -1,6 +1,6 @@
 """Workspace stream sessionization tests (issue #33).
 
-Everything here drives :func:`remora.workspace.streams.build_streams` over an
+Everything here drives :func:`wireseq.workspace.streams.build_streams` over an
 in-memory workspace with hand-inserted ``pkts`` rows, so the suite spawns no
 tshark. ``tests/integration/test_streams_integration.py`` is the other half:
 it materializes a real capture and checks the rollups against tshark's own
@@ -16,20 +16,20 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from remora.workspace.errors import MissingStreamFieldsError, WorkspaceError
-from remora.workspace.schema import (
+from wireseq.workspace.errors import MissingStreamFieldsError, WorkspaceError
+from wireseq.workspace.schema import (
     FieldRecord,
     add_field_column,
     create_schema,
     register_fields,
 )
-from remora.workspace.streams import (
+from wireseq.workspace.streams import (
     REQUIRED_FIELDS,
     STREAM_PROTOCOLS,
     StreamsResult,
     build_streams,
 )
-from remora.workspace.types import column_spec
+from wireseq.workspace.types import column_spec
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection

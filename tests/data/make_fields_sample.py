@@ -3,7 +3,7 @@
 Builds ``sample.pcap`` from hand-crafted bytes (no scapy — pure struct
 packing of the pcap global header, per-record headers, and Ethernet/IPv4
 frames), then runs the local tshark with exactly the argv produced by
-:func:`remora.reader.fields_reader.fields_argv` and writes its stdout.
+:func:`wireseq.reader.fields_reader.fields_argv` and writes its stdout.
 
 The three packets exercise the parse rules the reader must honor:
 
@@ -21,14 +21,14 @@ The three packets exercise the parse rules the reader must honor:
    ``tests/integration/test_control_chars.py``, over a fixture whose frame
    comments carry real control bytes.
 
-Regenerating after a change to :data:`remora.reader.fields_reader.UNIT_SEP`
+Regenerating after a change to :data:`wireseq.reader.fields_reader.UNIT_SEP`
 or ``OCC_SEP`` is mandatory: the separator bytes are baked into the committed
 output, which the golden test parses with the current constants.
 
 Checksums (IPv4 header, TCP, UDP) are computed properly so the capture
 is clean even with checksum validation enabled.
 
-Usage (requires the remora package to be installed, e.g. via ``uv sync``)::
+Usage (requires the wireseq package to be installed, e.g. via ``uv sync``)::
 
     uv run python tests/data/make_fields_sample.py
 
@@ -51,8 +51,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from remora.fields import FieldRef
-from remora.reader.fields_reader import fields_argv
+from wireseq.fields import FieldRef
+from wireseq.reader.fields_reader import fields_argv
 
 HERE = Path(__file__).resolve().parent
 

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from remora.workspace.workspace import Workspace
+from wireseq.workspace.workspace import Workspace
 
 
 class TestNoModuleLevelConnection:
@@ -27,8 +27,8 @@ class TestNoModuleLevelConnection:
             "fds_before = None\n"
             "if sys.platform == 'linux':\n"
             "    fds_before = set(os.listdir('/proc/self/fd'))\n"
-            "import remora.workspace, remora.workspace.workspace, remora.workspace.query, "
-            "remora.workspace.attach\n"
+            "import wireseq.workspace, wireseq.workspace.workspace, wireseq.workspace.query, "
+            "wireseq.workspace.attach\n"
             "assert 'duckdb' not in sys.modules, 'duckdb imported at module level'\n"
             "if fds_before is not None:\n"
             "    new = set(os.listdir('/proc/self/fd')) - fds_before\n"
@@ -54,5 +54,5 @@ class TestNoModuleLevelConnection:
         # A None entry in sys.modules makes `import duckdb` raise, which is
         # what an uninstalled extra looks like from inside the helper.
         monkeypatch.setitem(sys.modules, "duckdb", None)
-        with pytest.raises(ImportError, match=r"remora\[workspace\]"):
+        with pytest.raises(ImportError, match=r"wireseq\[workspace\]"):
             Workspace(tmp_path / "ws.duckdb", mode="rw").open()

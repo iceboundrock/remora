@@ -10,10 +10,10 @@ from uuid import UUID
 
 import pytest
 
-from remora.values import FTYPE_TABLE
-from remora.workspace.naming import column_name
-from remora.workspace.schema import add_field_column, create_schema
-from remora.workspace.types import (
+from wireseq.values import FTYPE_TABLE
+from wireseq.workspace.naming import column_name
+from wireseq.workspace.schema import add_field_column, create_schema
+from wireseq.workspace.types import (
     COLUMN_TYPES,
     ColumnSpec,
     column_spec,
@@ -167,7 +167,7 @@ class TestThroughStorage:
         "text",
         # Both ends, and the pair straddling 2^127. DuckDB's Arrow export reads
         # UHUGEINT as signed and mangles everything in 8000::/1 (see the module
-        # docstring of remora.workspace.types); the native path pinned here is
+        # docstring of wireseq.workspace.types); the native path pinned here is
         # exact, which is what makes UHUGEINT the right column type anyway.
         [
             "::",

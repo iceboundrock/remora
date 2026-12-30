@@ -22,11 +22,11 @@ from __future__ import annotations
 from ipaddress import IPv4Address
 from typing import NamedTuple
 
-from remora.expr import Expr, FieldExprOps
+from wireseq.expr import Expr, FieldExprOps
 
 
 class StubField(FieldExprOps):
-    """Minimal FieldLike for tests; mirrors remora.fields.FieldRef."""
+    """Minimal FieldLike for tests; mirrors wireseq.fields.FieldRef."""
 
     __slots__ = ("_ftype", "_multi", "_name")
 

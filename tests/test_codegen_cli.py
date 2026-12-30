@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-import remora.codegen.fingerprint as fingerprint_module
-from remora.codegen.cli import main
-from remora.codegen.fingerprint import parse_header
+import wireseq.codegen.fingerprint as fingerprint_module
+from wireseq.codegen.cli import main
+from wireseq.codegen.fingerprint import parse_header
 
 # A stand-in for $TSHARK in tests that monkeypatch every tshark call: find_tshark
 # only checks that the path is an existing file, and nothing ever runs it. The
@@ -114,7 +114,7 @@ class TestGen:
         assert "2 artifact(s)" in capsys.readouterr().out
 
     def test_repeated_protocols_flag_extends_parser_level(self) -> None:
-        from remora.codegen.cli import _build_parser
+        from wireseq.codegen.cli import _build_parser
 
         options = _build_parser().parse_args(["gen", "--protocols", "udp", "--protocols", "dns"])
         assert options.protocols == ["udp", "dns"]
@@ -137,7 +137,7 @@ class TestGen:
         assert "MultiField" not in pyi
 
     def test_repeated_multi_flag_extends_parser_level(self) -> None:
-        from remora.codegen.cli import _build_parser
+        from wireseq.codegen.cli import _build_parser
 
         options = _build_parser().parse_args(
             ["gen", "--protocols", "udp", "--multi", "udp.srcport", "--multi", "udp.stream"]
@@ -166,7 +166,7 @@ def test_pyproject_declares_psdsl_console_script() -> None:
     pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
     with pyproject.open("rb") as handle:
         data = tomllib.load(handle)
-    assert data["project"]["scripts"]["psdsl"] == "remora.codegen.cli:main"
+    assert data["project"]["scripts"]["psdsl"] == "wireseq.codegen.cli:main"
 
 
 class TestGeneratedOutputImport:

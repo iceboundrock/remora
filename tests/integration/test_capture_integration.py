@@ -28,10 +28,10 @@ from typing import assert_type
 
 import pytest
 
-import remora.capture as capture_module
-from remora import DNS, IP, TCP, UDP, Capture
-from remora.fields import FieldNotProjectedError, FieldRef, Packet
-from remora.reader.process import TsharkProcess
+import wireseq.capture as capture_module
+from wireseq import DNS, IP, TCP, UDP, Capture
+from wireseq.fields import FieldNotProjectedError, FieldRef, Packet
+from wireseq.reader.process import TsharkProcess
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PCAP = DATA_DIR / "sample.pcap"
@@ -59,13 +59,13 @@ FRAME_TIME = FieldRef[datetime]("frame.time_epoch", "FT_ABSOLUTE_TIME", False)
 #: keeps exactly the last frame.
 FRAME_3_TIME = datetime(2023, 11, 14, 22, 13, 22, tzinfo=UTC)
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]
@@ -136,7 +136,7 @@ class TestProjectedPath:
 
     Until #105 the planner's fields mode was unreachable from the public
     surface, so every one of these paths had only ever run against canned
-    stdout. What a real binary adds here is that the argv remora builds is one
+    stdout. What a real binary adds here is that the argv wireseq builds is one
     tshark actually accepts, and that its columnar output carries the same
     values through the descriptor contract that ``-T ek`` NDJSON does.
     """

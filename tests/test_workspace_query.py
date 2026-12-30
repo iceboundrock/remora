@@ -25,12 +25,12 @@ from typing import Any, assert_type
 
 import pytest
 
-import remora.workspace.materialize as materialize_module
-import remora.workspace.query as query_module
-from remora import IP, TCP
-from remora.compile.sql import UnsupportedSqlExprError
-from remora.fields import FieldNotProjectedError, FieldRef
-from remora.workspace import (
+import wireseq.workspace.materialize as materialize_module
+import wireseq.workspace.query as query_module
+from wireseq import IP, TCP
+from wireseq.compile.sql import UnsupportedSqlExprError
+from wireseq.fields import FieldNotProjectedError, FieldRef
+from wireseq.workspace import (
     ColumnSpec,
     FieldDeclarationMismatchError,
     FieldNotMaterializedError,
@@ -44,8 +44,8 @@ from remora.workspace import (
     register_fields,
     to_db_timestamp,
 )
-from remora.workspace.errors import WorkspaceAliasError
-from remora.workspace.naming import SKELETON_ABBREVS, SKELETON_COLUMNS, column_name
+from wireseq.workspace.errors import WorkspaceAliasError
+from wireseq.workspace.naming import SKELETON_ABBREVS, SKELETON_COLUMNS, column_name
 
 pytest.importorskip("duckdb")
 
@@ -210,7 +210,7 @@ class TestFieldValidation:
         def explode(expr: object) -> None:
             raise AssertionError("compile_sql must not run before field validation")
 
-        monkeypatch.setattr("remora.compile.sql.compile_sql", explode)
+        monkeypatch.setattr("wireseq.compile.sql.compile_sql", explode)
         with pytest.raises(FieldNotMaterializedError):
             list(ws.query().filter(HOST == "example.com"))
 
@@ -689,13 +689,13 @@ class TestArrowOutput:
     def test_missing_pyarrow_names_the_arrow_extra(
         self, ws: Workspace, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # `remora[workspace]` installs duckdb without pyarrow (duckdb names it
+        # `wireseq[workspace]` installs duckdb without pyarrow (duckdb names it
         # only under duckdb's own "all" extra), so this is the state a plain
         # workspace install is in. A None entry in sys.modules is what an
         # uninstalled extra looks like from inside duckdb's converter — the same
         # technique tests/test_workspace_import_purity.py uses for duckdb.
         monkeypatch.setitem(sys.modules, "pyarrow", None)
-        with pytest.raises(ImportError, match=r"remora\[arrow\]"):
+        with pytest.raises(ImportError, match=r"wireseq\[arrow\]"):
             ws.query().arrow()
 
     def test_arrow_emits_no_warning(self, ws: Workspace) -> None:

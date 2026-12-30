@@ -1,28 +1,28 @@
 # Codegen: regenerating protocol modules
 
-Everything under `src/remora/proto/` except `_meta.py` and `__init__.py` — and every `remora/proto/` module inside the `packages/remora-*` extras distributions — is a **generated artifact**. Each generated `.py`/`.pyi` pair opens with a five-line fingerprint header:
+Everything under `src/wireseq/proto/` except `_meta.py` and `__init__.py` — and every `wireseq/proto/` module inside the `packages/wireseq-*` extras distributions — is a **generated artifact**. Each generated `.py`/`.pyi` pair opens with a five-line fingerprint header:
 
 ```text
-# remora-fingerprint: v1
+# wireseq-fingerprint: v1
 # tshark: 4.6.10
 # dump-sha256: <sha256 of the canonicalized `tshark -G fields` dump>
 # env: plugins=sha256:<12 hex of the `tshark -G plugins` name/version/type columns>
-# generator: remora <version>
+# generator: wireseq <version>
 ```
 
-(`_extras.py`, the module → extra map that `remora.proto.__init__` consumes, is generated too.) CI's `codegen-drift` job re-runs the generator on every pull request and every push to `main` and diffs the result against the committed bytes, so hand-editing a generated file always fails CI.
+(`_extras.py`, the module → extra map that `wireseq.proto.__init__` consumes, is generated too.) CI's `codegen-drift` job re-runs the generator on every pull request and every push to `main` and diffs the result against the committed bytes, so hand-editing a generated file always fails CI.
 
 The single source of truth for the toolchain is **`codegen.toml`** at the repo root:
 
 - `[tshark] version` — the pinned tshark (tracks what `ppa:wireshark-dev/stable` ships for noble, the `ubuntu-24.04` image CI pins). The pin appears nowhere else; CI and the docs defer to it.
 - `[generate] protocols` — the committed core protocol set; `multi` — the hand-curated multi-value field abbrevs (`-G fields` carries no multiplicity signal).
-- `[extras.<name>] protocols` — protocols shipped by the separate `remora-<name>` distributions under `packages/` (`wireless`, `industrial`, `telecom` are the only accepted names). A protocol may be assigned to core *or* to one extra, never both.
+- `[extras.<name>] protocols` — protocols shipped by the separate `wireseq-<name>` distributions under `packages/` (`wireless`, `industrial`, `telecom` are the only accepted names). A protocol may be assigned to core *or* to one extra, never both.
 
 ## Checking and regenerating
 
 ```sh
-uv run python -m remora.codegen check   # diff committed artifacts vs a fresh regeneration
-uv run python -m remora.codegen write   # regenerate in place (core + extras packages)
+uv run python -m wireseq.codegen check   # diff committed artifacts vs a fresh regeneration
+uv run python -m wireseq.codegen write   # regenerate in place (core + extras packages)
 ```
 
 Both commands start by comparing the tshark they resolve against `[tshark] version` and **exit 2 without touching anything** if it differs:
@@ -40,7 +40,7 @@ Regeneration is **architecture-neutral** (issue #97): run it natively on whateve
 
 `.github/workflows/codegen-arch-verify.yml` is what measures this directly: a matrix `probe` job running natively on GitHub-managed `ubuntu-24.04` (x86_64) and `ubuntu-24.04-arm` (aarch64), plus a `compare` job that diffs the two results so the verdict is the job status. Only the two matrix legs run `.github/scripts/codegen_arch_probe.py` — each on its own architecture, uploading its report as an artifact; `compare` runs no tshark and no probe of its own, it downloads both reports and fails unless their `tshark`, `dump-sha256` and `env` lines are identical (`machine:` is expected to differ). The probe reads the pin from `codegen.toml` and **exits 2 rather than probing** if the installed tshark is not that version — evidence collected under an unpinned toolchain would compare two builds that were never the same.
 
-It has two triggers. `workflow_dispatch` runs it on demand, against any ref. A paths-filtered `pull_request` trigger runs it automatically on pull requests that touch what the architecture claim rests on — `src/remora/codegen/fingerprint.py`, the probe script, `codegen.toml`, or the workflow file — so a change to the fingerprint scheme or the pin re-proves the claim on both architectures before it merges. Every other pull request leaves it idle. It is evidence-gathering, not the guard on committed bytes: `codegen-drift` in `ci.yml` is that.
+It has two triggers. `workflow_dispatch` runs it on demand, against any ref. A paths-filtered `pull_request` trigger runs it automatically on pull requests that touch what the architecture claim rests on — `src/wireseq/codegen/fingerprint.py`, the probe script, `codegen.toml`, or the workflow file — so a change to the fingerprint scheme or the pin re-proves the claim on both architectures before it merges. Every other pull request leaves it idle. It is evidence-gathering, not the guard on committed bytes: `codegen-drift` in `ci.yml` is that.
 
 The trade-off, accepted deliberately: a per-architecture behavioral difference in a same-version plugin no longer flips `env:`. Anything such a difference changes about dissection still changes the `-G fields` dump, so `dump-sha256` catches it — `env:` is the second line of defense.
 
@@ -56,8 +56,8 @@ docker run --rm -v "$PWD":/work -w /work ubuntu:24.04 bash -c '
   apt-get install -y tshark
   curl -LsSf https://astral.sh/uv/install.sh | sh
   export PATH="$HOME/.local/bin:$PATH"
-  export UV_PROJECT_ENVIRONMENT=/tmp/remora-venv
-  uv run python -m remora.codegen write
+  export UV_PROJECT_ENVIRONMENT=/tmp/wireseq-venv
+  uv run python -m wireseq.codegen write
 '
 ```
 
@@ -78,7 +78,7 @@ uv run ruff check . && uv run ruff format --check . \
 
 | You changed | Remediation |
 |---|---|
-| The emitter (`src/remora/codegen/emit.py`), the mangle policy (`mangle.py`), or the field order `fingerprint.py` hands the emitter (abbrev-sorted since #70) | Regenerate everything with `write` (Docker recipe above); commit the regenerated tree in the same PR. All three are frozen contracts — changing any of them rewrites every artifact, so expect a large diff. |
+| The emitter (`src/wireseq/codegen/emit.py`), the mangle policy (`mangle.py`), or the field order `fingerprint.py` hands the emitter (abbrev-sorted since #70) | Regenerate everything with `write` (Docker recipe above); commit the regenerated tree in the same PR. All three are frozen contracts — changing any of them rewrites every artifact, so expect a large diff. |
 | `codegen.toml`: added a protocol, curated a `multi` entry, moved a protocol between core and an extra | Same: regenerate with `write` and commit. A protocol moved between destinations leaves the old file behind — `git rm` it, or `check` reports it as an orphan. |
 | `codegen.toml`: removed a protocol | `write` does not delete anything. Delete the stale `.py`/`.pyi` pair by hand, then re-run `check` until the orphan report is empty. |
 | `[tshark] version`, deliberately | Regenerate with `write` under the new pin; pin bump and regenerated artifacts land as one PR, never separately. |
@@ -121,12 +121,12 @@ class MQTT(ProtocolBase):
 
 Attribute names come from the frozen mangle policy, not from the abbrev verbatim: the protocol prefix is stripped and every non-alphanumeric character becomes `_`, so `mqtt.topic` → `topic`, `mqtt.property.content_type` → `property_content_type`, `mqtt.clientid_len` → `clientid_len`. A name that would start with a digit gets an `f_` prefix, one that would start with `_` gets an `f` prefix, and a Python keyword gets a trailing `_`. Always check the emitted `.pyi` for the name you want rather than guessing — the mapping is not reversible, and `--multi` takes the **tshark abbrev** (`mqtt.topic`), never the attribute name.
 
-**Import the output.** The parent of `gen/` must be on the import path — automatic when `gen/` sits in your project root and you run Python from there — and `remora` must be installed in the importing environment. No `__init__.py` is needed:
+**Import the output.** The parent of `gen/` must be on the import path — automatic when `gen/` sits in your project root and you run Python from there — and `wireseq` must be installed in the importing environment. No `__init__.py` is needed:
 
 ```python
 from gen.mqtt import MQTT
 
-from remora import Capture
+from wireseq import Capture
 
 for pkt in Capture("broker.pcap").filter(MQTT.topic == "sensors/temp"):
     print(pkt[MQTT].topic)  # tuple[str, ...] — mqtt.topic was declared multi
@@ -134,6 +134,6 @@ for pkt in Capture("broker.pcap").filter(MQTT.topic == "sensors/temp"):
 
 `MQTT.topic == "sensors/temp"` compiles to the display filter `mqtt.topic == "sensors/temp"` and is pushed down to tshark exactly like a shipped protocol; the any-occurrence semantics of multi-value fields apply unchanged.
 
-Locally generated modules are yours to keep — they are not committed to this repository, and `uv run python -m remora.codegen check` ignores them (it only looks at the destinations `codegen.toml` names). If a protocol deserves to ship, add it to `[generate] protocols` (or an `[extras.*]` set), regenerate under the pin, and commit the artifacts.
+Locally generated modules are yours to keep — they are not committed to this repository, and `uv run python -m wireseq.codegen check` ignores them (it only looks at the destinations `codegen.toml` names). If a protocol deserves to ship, add it to `[generate] protocols` (or an `[extras.*]` set), regenerate under the pin, and commit the artifacts.
 
 For the user-facing version of this section — output layout, `mypy_path` for out-of-tree output — see the [README's Local generation section](../README.md#local-generation-psdsl-gen).

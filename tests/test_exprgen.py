@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from exprgen import DEFAULT_COUNT, DEFAULT_SEED, gen_corpus
-from remora.compile.dfilter import compile_dfilter
+from wireseq.compile.dfilter import compile_dfilter
 
 
 class TestDeterminism:

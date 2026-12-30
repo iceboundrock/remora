@@ -25,7 +25,7 @@ on:
     paths:
       - .github/workflows/codegen-arch-verify.yml
       - .github/scripts/codegen_arch_probe.py
-      - src/remora/codegen/fingerprint.py
+      - src/wireseq/codegen/fingerprint.py
       - codegen.toml
 
 # Nothing here needs to write to the repository; the probe only reads the
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Noble's own python3 is 3.12, below the minimum remora supports.
+      # Noble's own python3 is 3.12, below the minimum wireseq supports.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"

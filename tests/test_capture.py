@@ -1,4 +1,4 @@
-"""Unit tests for remora.capture — no tshark is spawned; TsharkProcess is faked."""
+"""Unit tests for wireseq.capture — no tshark is spawned; TsharkProcess is faked."""
 
 from __future__ import annotations
 
@@ -11,14 +11,14 @@ from typing import Any, assert_type
 
 import pytest
 
-import remora.capture as capture_module
+import wireseq.capture as capture_module
 from dfilter_corpus import DF_PORT, DF_SRC, DF_SRC_AND_PORT
-from remora.capture import Capture, _build_argv, _resolve_tshark
-from remora.fields import FieldNotProjectedError, FieldRef
-from remora.planner import make_plan
-from remora.proto import IP, TCP
-from remora.reader.fields_reader import OCC_SEP, UNIT_SEP
-from remora.reader.process import TsharkError
+from wireseq.capture import Capture, _build_argv, _resolve_tshark
+from wireseq.fields import FieldNotProjectedError, FieldRef
+from wireseq.planner import make_plan
+from wireseq.proto import IP, TCP
+from wireseq.reader.fields_reader import OCC_SEP, UNIT_SEP
+from wireseq.reader.process import TsharkError
 
 # The DF_* golden display-filter strings asserted below live in
 # dfilter_corpus.py (with CAPTURE_DFILTER_GOLDENS, which feeds them to a real

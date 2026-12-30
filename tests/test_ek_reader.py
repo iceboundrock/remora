@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 
 from conftest import FakePacket
-from remora.fields import Field, FieldRef, MultiField, Packet, RawPacket
-from remora.reader.ek_reader import EkPacket, EkReader, ek_argv
-from remora.reader.process import TsharkProcess
+from wireseq.fields import Field, FieldRef, MultiField, Packet, RawPacket
+from wireseq.reader.ek_reader import EkPacket, EkReader, ek_argv
+from wireseq.reader.process import TsharkProcess
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 NDJSON_PATH = DATA_DIR / "ek_sample.ndjson"
@@ -62,14 +62,14 @@ SYN_REF = FieldRef[bool]("tcp.flags.syn", "FT_BOOLEAN", False)
 class FakeProto:
     """Stands in for a protocol class; #11's ProtocolBase builds these lazily."""
 
-    _remora_packet: RawPacket
+    _wireseq_packet: RawPacket
 
     src = Field(SRC_REF)
     port = MultiField(PORT_REF)
     syn = Field(SYN_REF)
 
     def __init__(self, packet: RawPacket) -> None:
-        self._remora_packet = packet
+        self._wireseq_packet = packet
 
 
 class TestEkArgv:
@@ -257,7 +257,7 @@ class TestPacketContract:
         )
         proto = pkt[FakeProto]
         assert isinstance(proto, FakeProto)
-        assert proto._remora_packet is pkt
+        assert proto._wireseq_packet is pkt
         assert proto.src == IPv4Address("10.0.0.1")
         assert proto.port == (51234, 443)
         assert proto.syn is True

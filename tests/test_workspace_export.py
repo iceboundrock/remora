@@ -23,16 +23,16 @@ if TYPE_CHECKING:
 
 duckdb = pytest.importorskip("duckdb")
 
-import remora.workspace.export as export_module  # noqa: E402
-from remora.workspace import Workspace  # noqa: E402
-from remora.workspace.errors import WorkspaceError  # noqa: E402
-from remora.workspace.export import (  # noqa: E402
+import wireseq.workspace.export as export_module  # noqa: E402
+from wireseq.workspace import Workspace  # noqa: E402
+from wireseq.workspace.errors import WorkspaceError  # noqa: E402
+from wireseq.workspace.export import (  # noqa: E402
     EXPORTABLE_TABLES,
     TEXT_EXPORTED_TYPES,
     export_parquet,
 )
-from remora.workspace.schema import add_field_column  # noqa: E402
-from remora.workspace.types import ColumnSpec, column_spec  # noqa: E402
+from wireseq.workspace.schema import add_field_column  # noqa: E402
+from wireseq.workspace.types import ColumnSpec, column_spec  # noqa: E402
 
 # Both sides of 2^127, which is where DuckDB's Parquet writer stops being able
 # to represent a UHUGEINT: 7fff:… is 2^127-1 and 8000:: is 2^127, and written
@@ -78,7 +78,7 @@ ROWS: tuple[tuple[tuple[str, ...], ...], ...] = (
         (),
         (V6_MAX,),
         (),
-        ("remora.invalid",),
+        ("wireseq.invalid",),
         (),
         (),
     ),
@@ -257,7 +257,7 @@ class TestDestinationGuard:
             export_parquet(con, "pkts", ro_ws.path)
 
     def test_in_memory_connection_has_nothing_to_guard(self, tmp_path: Path) -> None:
-        from remora.workspace.schema import create_schema
+        from wireseq.workspace.schema import create_schema
 
         con = duckdb.connect(":memory:")
         try:
@@ -511,7 +511,7 @@ class TestValues:
         ro_ws.export_parquet("pkts", out)
         table = read_table(out)
         assert table.column("tcp_port").to_pylist() == [[80, 443], [53], []]
-        assert table.column("http_host").to_pylist() == ["example.com", None, "remora.invalid"]
+        assert table.column("http_host").to_pylist() == ["example.com", None, "wireseq.invalid"]
         assert table.column("eth_src").to_pylist() == [
             b"\xaa\xbb\xcc\xdd\xee\xff",
             b"\x00\x11\x22\x33\x44\x55",

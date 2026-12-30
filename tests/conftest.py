@@ -1,4 +1,4 @@
-"""Shared test doubles and the CI dependency guard for the remora test suite."""
+"""Shared test doubles and the CI dependency guard for the wireseq test suite."""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ import pytest
 def pytest_configure(config: pytest.Config) -> None:
     """Refuse to run at all when a CI-required optional dependency is missing.
 
-    duckdb ships as the optional ``remora[workspace]`` extra, so every workspace
+    duckdb ships as the optional ``wireseq[workspace]`` extra, so every workspace
     module skips cleanly without it — which is right locally and wrong in CI,
     where a broken install would silently skip the whole M4 suite instead of
-    failing. ``REMORA_REQUIRE_DUCKDB`` (set in .github/workflows/ci.yml, beside
-    ``REMORA_REQUIRE_TSHARK``) turns that skip into a hard stop here, once, for
+    failing. ``WIRESEQ_REQUIRE_DUCKDB`` (set in .github/workflows/ci.yml, beside
+    ``WIRESEQ_REQUIRE_TSHARK``) turns that skip into a hard stop here, once, for
     every workspace test rather than only the ones that remember to check.
 
     The check is a real ``import``, not ``find_spec``: a spec proves the module
@@ -25,14 +25,14 @@ def pytest_configure(config: pytest.Config) -> None:
     skips every workspace suite — precisely the silent-skip this exists to
     refuse. Importing it here is also what the run is about to do anyway.
     """
-    if not os.environ.get("REMORA_REQUIRE_DUCKDB"):
+    if not os.environ.get("WIRESEQ_REQUIRE_DUCKDB"):
         return
     try:
         importlib.import_module("duckdb")
     except ImportError as error:
         raise pytest.UsageError(
-            f"REMORA_REQUIRE_DUCKDB is set but duckdb is not importable ({error}); "
-            "install it with: pip install 'remora[workspace]'"
+            f"WIRESEQ_REQUIRE_DUCKDB is set but duckdb is not importable ({error}); "
+            "install it with: pip install 'wireseq[workspace]'"
         ) from error
 
 

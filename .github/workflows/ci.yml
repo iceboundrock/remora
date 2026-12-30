@@ -34,10 +34,10 @@ jobs:
       - name: Typecheck
         run: uv run mypy --strict src tests
       # The editable half of #77's two-layout coverage. `uv sync` installs the
-      # extras as separate editable roots, so mypy finds `remora.proto.wlan`
-      # under `packages/remora-wireless/src/remora/` and needs a `py.typed`
+      # extras as separate editable roots, so mypy finds `wireseq.proto.wlan`
+      # under `packages/wireseq-wireless/src/wireseq/` and needs a `py.typed`
       # *there* — core's marker covers the extras only in a wheel install,
-      # where every distribution unpacks into one `site-packages/remora/`. The
+      # where every distribution unpacks into one `site-packages/wireseq/`. The
       # `wheels` job runs this same script against that layout.
       - name: Extras stubs resolve in the editable workspace
         run: uv run mypy --strict .github/scripts/check_stub_resolution.py
@@ -55,8 +55,8 @@ jobs:
           # hard failure here, so a broken install can never silently skip the
           # integration suites. duckdb needs no install step of its own — it is
           # in the dev dependency group, so the `uv sync` above already has it.
-          REMORA_REQUIRE_TSHARK: "1"
-          REMORA_REQUIRE_DUCKDB: "1"
+          WIRESEQ_REQUIRE_TSHARK: "1"
+          WIRESEQ_REQUIRE_DUCKDB: "1"
 
   codegen-drift:
     runs-on: ubuntu-24.04
@@ -75,7 +75,7 @@ jobs:
           tshark --version | head -n 1
           dpkg --compare-versions "$(dpkg-query -W -f='${Version}' tshark)" ge 4.6.0
       - name: Check generated-artifact drift
-        run: uv run python -m remora.codegen check
+        run: uv run python -m wireseq.codegen check
 
   wheels:
     runs-on: ubuntu-latest
@@ -87,43 +87,43 @@ jobs:
       - name: Build all distributions
         run: |
           uv build --out-dir dist
-          uv build --out-dir dist packages/remora-wireless
-          uv build --out-dir dist packages/remora-industrial
-          uv build --out-dir dist packages/remora-telecom
+          uv build --out-dir dist packages/wireseq-wireless
+          uv build --out-dir dist packages/wireseq-industrial
+          uv build --out-dir dist packages/wireseq-telecom
       - name: Spot-check wheel contents
         run: uv run --no-project --python 3.13 .github/scripts/check_wheel_contents.py
       - name: Core-only install refuses extras protocols helpfully
         run: |
           uv venv --python 3.13 core-env
-          uv pip install --python core-env/bin/python dist/remora-*.whl
+          uv pip install --python core-env/bin/python dist/wireseq-*.whl
           core-env/bin/python -c "
-          from remora.proto import TCP
+          from wireseq.proto import TCP
           try:
-              from remora.proto import WLAN
+              from wireseq.proto import WLAN
           except ImportError as error:
-              assert \"pip install 'remora[wireless]'\" in str(error), error
+              assert \"pip install 'wireseq[wireless]'\" in str(error), error
               print('core-only ImportError OK:', error)
           else:
               raise SystemExit('expected an ImportError for WLAN')
           "
-      - name: remora[all] resolves every extra
+      - name: wireseq[all] resolves every extra
         # find-links (not --no-index) because "all" includes the third-party
         # extras — workspace's duckdb and arrow's pyarrow — which live on PyPI,
-        # not in dist/. The unpublished remora-* dists still resolve from dist/
+        # not in dist/. The unpublished wireseq-* dists still resolve from dist/
         # — no index carries them — so this keeps testing the locally built
         # wheels.
         run: |
           uv venv --python 3.13 all-env
-          uv pip install --python all-env/bin/python --find-links dist "remora[all]"
+          uv pip install --python all-env/bin/python --find-links dist "wireseq[all]"
           all-env/bin/python -c "
           import duckdb, pyarrow
-          from remora.proto import WLAN, RADIOTAP, MODBUS, MBTCP, DNP3, GTP, DIAMETER
+          from wireseq.proto import WLAN, RADIOTAP, MODBUS, MBTCP, DNP3, GTP, DIAMETER
           print('extras resolve OK; duckdb', duckdb.__version__, 'pyarrow', pyarrow.__version__)
           "
       # The wheel half of #77's two-layout coverage: here every distribution has
-      # unpacked into one site-packages/remora/, so this passes on core's marker
+      # unpacked into one site-packages/wireseq/, so this passes on core's marker
       # alone. The `checks` job runs the same script in the editable workspace,
-      # which is the layout that needs each extra's own remora/py.typed.
+      # which is the layout that needs each extra's own wireseq/py.typed.
       - name: Extras stubs resolve for mypy
         run: |
           uv pip install --python all-env/bin/python mypy

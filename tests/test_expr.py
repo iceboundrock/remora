@@ -6,8 +6,8 @@ import dataclasses
 
 import pytest
 
-import remora.expr as ex
-from remora.expr import (
+import wireseq.expr as ex
+from wireseq.expr import (
     And,
     CompareOp,
     Comparison,

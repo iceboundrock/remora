@@ -1,13 +1,13 @@
 # Packet ordering and data types
 
-What a consumer of remora's rows may rely on: which orders exist, the sort key
+What a consumer of wireseq's rows may rely on: which orders exist, the sort key
 that defines each, what identifies a capture, a packet and a stream, and what
 the stored types do to a sort. It describes the workspace and its Parquet
 exports as they are. It adds no API, changes no schema, and does not make any
 export sort.
 
 An order here is **logical**: a sort key over rows. The **physical** order is
-where rows sit in a table or file. Remora gives you the key columns for every
+where rows sit in a table or file. Wireseq gives you the key columns for every
 order below, and guarantees a physical row order in one place only: a `Query`
 result, which ends in `ORDER BY frame_number`.
 
@@ -73,7 +73,7 @@ With one capture, drop `capture_id`; event time is then
 ## When `assume_sorted` is justified
 
 `assume_sorted` stands for any option by which a consumer skips sorting because
-the caller promises sorted input. Remora has no such option and never sets one
+the caller promises sorted input. Wireseq has no such option and never sets one
 for you. A wrong promise usually gives a wrong answer rather than an error.
 
 The promise names a sort key, and it is justified only when **both** hold:
@@ -311,9 +311,9 @@ have to repeat. It needs TShark and `capture.pcap`.
 ```python
 import duckdb
 
-from remora.fields import FieldRef
-from remora.proto import TCP
-from remora.workspace import Workspace
+from wireseq.fields import FieldRef
+from wireseq.proto import TCP
+from wireseq.workspace import Workspace
 
 FRAME_LEN: FieldRef[int] = FieldRef("frame.len", "FT_UINT32", False)
 
@@ -378,7 +378,7 @@ measured with TShark 4.6.10, and the two DuckDB rows at the end with duckdb
   `(capture_id, frame_number)` itself, as `invalid_packets` does.
 - **Only DuckDB's reader was tested.** Whether another engine returns one file's
   rows in file order is that engine's contract, not this one's.
-- **The Parquet file does not record its sort key.** Remora writes no sort
+- **The Parquet file does not record its sort key.** Wireseq writes no sort
   metadata, so a consumer has to be told the key or validate it.
 - **Validation is not free.** It reads the key columns of the whole file and
   sorts by row position. Sorting instead is often the simpler choice.

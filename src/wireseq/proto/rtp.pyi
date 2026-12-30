@@ -1,0 +1,58 @@
+# wireseq-fingerprint: v1
+# tshark: 4.6.10
+# dump-sha256: 3b266752608a39ce24c7e7f06bde20c21c44d462eb8da19e5344135cd9ff3654
+# env: plugins=sha256:8654174b828b
+# generator: wireseq 0.1.0
+
+from wireseq.fields import Field
+from wireseq.proto._meta import ProtocolBase
+
+class RTP(ProtocolBase):
+    block_length: Field[int]
+    cc: Field[int]
+    csrc_item: Field[int]
+    csrc_items: Field[str]
+    ext: Field[bool]
+    ext_len: Field[int]
+    ext_profile: Field[int]
+    ext_rfc5285_appbits: Field[int]
+    ext_rfc5285_data: Field[bytes]
+    ext_rfc5285_id: Field[int]
+    ext_rfc5285_len: Field[int]
+    extseq: Field[int]
+    follow: Field[bool]
+    fragment: Field[int]
+    fragment_count: Field[int]
+    fragment_error: Field[int]
+    fragment_multipletails: Field[bool]
+    fragment_overlap: Field[bool]
+    fragment_overlap_conflict: Field[bool]
+    fragment_toolongfragment: Field[bool]
+    fragment_unfinished: Field[str]
+    fragments: Field[str]
+    hdr_ext: Field[int]
+    hdr_exts: Field[str]
+    marker: Field[bool]
+    p_type: Field[int]
+    padding: Field[bool]
+    padding_count: Field[int]
+    padding_data: Field[bytes]
+    padding_bogus: Field[str]
+    padding_missing: Field[str]
+    payload: Field[bytes]
+    reassembled_length: Field[int]
+    reassembled_in: Field[int]
+    rfc2198_nested: Field[str]
+    rfc4571_len: Field[int]
+    seq: Field[int]
+    setup: Field[str]
+    setup_frame: Field[int]
+    setup_method: Field[str]
+    ssrc: Field[int]
+    timestamp: Field[int]
+    timestamp_offset: Field[int]
+    timestamp_ext: Field[int]
+    version: Field[int]
+    srtp_auth_tag: Field[bytes]
+    srtp_enc_payload: Field[bytes]
+    srtp_mki: Field[bytes]

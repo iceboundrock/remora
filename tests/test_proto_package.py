@@ -1,7 +1,7 @@
 """The generated core protocol set (issue #19).
 
 ``codegen.toml`` is the single source of truth for what ships under
-``remora.proto``: every configured protocol must be generated, fingerprinted,
+``wireseq.proto``: every configured protocol must be generated, fingerprinted,
 and re-exported, and nothing hand-written may remain under the package except
 the ``_meta.py``/``__init__.py`` infrastructure.
 """
@@ -11,13 +11,13 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-import remora.proto
-from remora.codegen.emit import mangle_protocol
-from remora.codegen.fingerprint import parse_header
+import wireseq.proto
+from wireseq.codegen.emit import mangle_protocol
+from wireseq.codegen.fingerprint import parse_header
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "codegen.toml"
-assert remora.proto.__file__ is not None
-PROTO_DIR = Path(remora.proto.__file__).resolve().parent
+assert wireseq.proto.__file__ is not None
+PROTO_DIR = Path(wireseq.proto.__file__).resolve().parent
 INFRASTRUCTURE = {"__init__.py", "_meta.py"}
 
 
@@ -44,14 +44,14 @@ def test_config_lists_the_core_protocol_set() -> None:
 
 
 def test_every_configured_protocol_is_generated_and_exported() -> None:
-    exported = set(remora.proto.__all__)
+    exported = set(wireseq.proto.__all__)
     for abbrev in configured_protocols():
         module_name = mangle_protocol(abbrev)
         class_name = module_name.upper()
         assert (PROTO_DIR / f"{module_name}.py").is_file(), f"{module_name}.py missing"
         assert (PROTO_DIR / f"{module_name}.pyi").is_file(), f"{module_name}.pyi missing"
-        assert class_name in exported, f"{class_name} not re-exported by remora.proto"
-        cls = getattr(remora.proto, class_name)
+        assert class_name in exported, f"{class_name} not re-exported by wireseq.proto"
+        cls = getattr(wireseq.proto, class_name)
         assert cls._proto_ == abbrev
 
 

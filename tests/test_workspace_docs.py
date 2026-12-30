@@ -25,11 +25,11 @@ from docs_snippets import (
     snippets_for,
     typecheck_snippet,
 )
-from remora import IP
-from remora.compile.sql import compile_sql
-from remora.fields import FieldRef
-from remora.workspace import EXPORTABLE_TABLES, PROBE_BYTES, REQUIRED_FIELDS
 from test_semantics_table import EMPTY, NULL_TRUTH_CASES
+from wireseq import IP
+from wireseq.compile.sql import compile_sql
+from wireseq.fields import FieldRef
+from wireseq.workspace import EXPORTABLE_TABLES, PROBE_BYTES, REQUIRED_FIELDS
 
 DOC = REPO_ROOT / "docs" / "workspace.md"
 

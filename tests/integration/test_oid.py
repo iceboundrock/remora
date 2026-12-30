@@ -34,11 +34,11 @@ from typing import Any
 
 import pytest
 
-from remora import Capture
-from remora.compile.predicate import compile_predicate
-from remora.expr import Expr
-from remora.fields import FieldRef, RawPacket
-from remora.proto import SNMP
+from wireseq import Capture
+from wireseq.compile.predicate import compile_predicate
+from wireseq.expr import Expr
+from wireseq.fields import FieldRef, RawPacket
+from wireseq.proto import SNMP
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 OID_PCAP = REPO_ROOT / "tests" / "fixtures" / "oid.pcap"
@@ -78,12 +78,12 @@ EXPECTED: dict[str, dict[int, tuple[str, ...]]] = {
 _TSHARK = os.environ.get("TSHARK") or "tshark"
 _TSHARK_TIMEOUT = 60
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
-        shutil.which(_TSHARK) is None and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        shutil.which(_TSHARK) is None and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]
@@ -333,7 +333,7 @@ _IDS = [item.label for item in MATRIX]
 def workspace(tmp_path_factory: pytest.TempPathFactory) -> Path:
     duckdb = pytest.importorskip("duckdb")
     del duckdb
-    from remora.workspace import Workspace
+    from wireseq.workspace import Workspace
 
     path = tmp_path_factory.mktemp("oid") / "ws.duckdb"
     with Workspace(path, mode="rw") as ws:
@@ -371,7 +371,7 @@ class TestRowSetParity:
     def test_workspace_sql(self, workspace: Path, item: Row) -> None:
         # The workspace materializes through -T fields, so it stores frame
         # 11's lone empty name as absent (docs/semantics.md).
-        from remora.workspace import Workspace
+        from wireseq.workspace import Workspace
 
         with Workspace(workspace) as ws:
             frames = {r.frame_number for r in ws.query().filter(item.expr)}
@@ -380,7 +380,7 @@ class TestRowSetParity:
 
 class TestWorkspaceRoundTrip:
     def test_rows_keep_the_printed_text(self, workspace: Path) -> None:
-        from remora.workspace import Workspace
+        from wireseq.workspace import Workspace
 
         with Workspace(workspace) as ws:
             rows = {r.frame_number: r for r in ws.query().select(*ALL_REFS)}
