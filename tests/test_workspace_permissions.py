@@ -24,10 +24,10 @@ from typing import Any
 
 import pytest
 
-import remora.workspace.workspace as workspace_module
-from remora.workspace.errors import WorkspaceError
-from remora.workspace.permissions import copy_permissions
-from remora.workspace.workspace import Workspace
+import wireseq.workspace.workspace as workspace_module
+from wireseq.workspace.errors import WorkspaceError
+from wireseq.workspace.permissions import copy_permissions
+from wireseq.workspace.workspace import Workspace
 
 duckdb = pytest.importorskip("duckdb")
 
@@ -91,10 +91,10 @@ def _stagings(path: Path) -> list[Path]:
     expected = workspace_module._staging_marker(path.name)
     found = []
     for p in path.parent.iterdir():
-        if not p.name.startswith("remora-compact-") or p.is_symlink() or not p.is_dir():
+        if not p.name.startswith("wireseq-compact-") or p.is_symlink() or not p.is_dir():
             continue
         with contextlib.suppress(OSError):
-            if (p / "remora-compact").read_bytes().startswith(expected):
+            if (p / "wireseq-compact").read_bytes().startswith(expected):
                 found.append(p)
     return sorted(found)
 
@@ -287,22 +287,22 @@ class TestCompactStaging:
         # One staging directory, this compact's, throughout.
         assert len(set(scratch)) == 1
         name = scratch[0].name
-        assert re.fullmatch(r"remora-compact-[0-9a-f]{16}", name)
+        assert re.fullmatch(r"wireseq-compact-[0-9a-f]{16}", name)
         private = {
             "beside": sorted(["ws.duckdb", name]),
             "scratch_mode": 0o700,
             "scratch_owner": os.stat(path).st_uid,  # this process's user
         }
-        assert seen["copy"] == {**private, "inside": ["compact.duckdb", "remora-compact"]}
+        assert seen["copy"] == {**private, "inside": ["compact.duckdb", "wireseq-compact"]}
         assert seen["detach"] == {
             **private,
-            "inside": ["compact.duckdb", "compact.duckdb.wal", "remora-compact"],
+            "inside": ["compact.duckdb", "compact.duckdb.wal", "wireseq-compact"],
         }
         assert seen["tmp_mode"] == 0o600
         assert seen["wal_mode"] == 0o644
         assert isinstance(seen["wal_size"], int)
         assert seen["wal_size"] > 0
-        assert seen["swap"] == {**private, "inside": ["compact.duckdb", "remora-compact"]}
+        assert seen["swap"] == {**private, "inside": ["compact.duckdb", "wireseq-compact"]}
         assert seen["swap_src"] == (name, "compact.duckdb")
         assert seen["swap_mode"] == 0o600
         # The compacted file keeps the workspace's mode, and nothing of the
@@ -370,7 +370,7 @@ class TestCompactStaging:
         elsewhere = tmp_path / "elsewhere"
         elsewhere.mkdir()
         lookalike = _stale_staging(elsewhere / "ws.duckdb")
-        (tmp_path / ("remora-compact-" + "0" * 16)).symlink_to(lookalike, target_is_directory=True)
+        (tmp_path / ("wireseq-compact-" + "0" * 16)).symlink_to(lookalike, target_is_directory=True)
         (tmp_path / "ws.duckdb.compacting").symlink_to(elsewhere, target_is_directory=True)
         before = _snapshot(tmp_path)
         with Workspace(path, mode="rw") as ws:
@@ -378,7 +378,7 @@ class TestCompactStaging:
         assert _snapshot(tmp_path, but="ws.duckdb") == {
             k: v for k, v in before.items() if k != "ws.duckdb"
         }
-        assert before["remora-compact-" + "0" * 16][0] == "link"
+        assert before["wireseq-compact-" + "0" * 16][0] == "link"
 
     def test_refuses_to_swap_when_the_temp_wal_outlives_detach(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -416,15 +416,15 @@ class TestCompactStaging:
 
 
 class TestWorkspaceWal:
-    """The workspace's own .wal: a DuckDB limitation, not something remora can fix (#147).
+    """The workspace's own .wal: a DuckDB limitation, not something wireseq can fix (#147).
 
     DuckDB creates a database's ``.wal`` with the process defaults, not with
     the database file's mode, and a committed row sits in it until the next
-    checkpoint. remora has no hook between DuckDB creating the file and
+    checkpoint. wireseq has no hook between DuckDB creating the file and
     writing to it, and neither a ``chmod`` after the fact (a descriptor opened
     before it stays usable) nor a process-wide ``umask`` change (not
     thread-safe) is a fix, so the directory is the documented boundary. The
-    test states the behaviour remora would want and is a strict xfail: the day
+    test states the behaviour wireseq would want and is a strict xfail: the day
     a DuckDB release creates the ``.wal`` with the database's mode it starts
     passing, the strict xfail fails the run, and the boundary in
     docs/workspace.md is due for a second look.

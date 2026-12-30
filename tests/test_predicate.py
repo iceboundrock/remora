@@ -1,4 +1,4 @@
-"""Unit tests for the Python predicate backend (:mod:`remora.compile.predicate`).
+"""Unit tests for the Python predicate backend (:mod:`wireseq.compile.predicate`).
 
 Covers the predicate backend alone, plus one cross-backend class at the end
 holding the three backends' *user-error* messages byte-identical; the
@@ -15,11 +15,11 @@ from ipaddress import IPv4Address
 import pytest
 
 from conftest import FakePacket
-from remora.compile.dfilter import compile_dfilter
-from remora.compile.predicate import compile_predicate
-from remora.compile.sql import compile_sql
-from remora.expr import Expr
-from remora.fields import FieldRef
+from wireseq.compile.dfilter import compile_dfilter
+from wireseq.compile.predicate import compile_predicate
+from wireseq.compile.sql import compile_sql
+from wireseq.expr import Expr
+from wireseq.fields import FieldRef
 
 SRC = FieldRef[IPv4Address]("ip.src", "FT_IPv4", False)
 DST = FieldRef[IPv4Address]("ip.dst", "FT_IPv4", False)

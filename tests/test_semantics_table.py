@@ -9,7 +9,7 @@ tests consume the same ``Case`` objects, the three backends cannot drift apart
 silently.
 
 This file also hosts the cross-module drift guard promised in the PR #46
-review: every ``py_type`` in ``remora.values.FTYPE_TABLE`` must be accepted as
+review: every ``py_type`` in ``wireseq.values.FTYPE_TABLE`` must be accepted as
 an ``Expr`` comparison literal.
 """
 
@@ -24,10 +24,10 @@ from uuid import UUID
 import pytest
 
 from conftest import FakePacket
-from remora import values
-from remora.compile.dfilter import UnsupportedExprError, compile_dfilter
-from remora.compile.predicate import compile_predicate
-from remora.expr import (
+from wireseq import values
+from wireseq.compile.dfilter import UnsupportedExprError, compile_dfilter
+from wireseq.compile.predicate import compile_predicate
+from wireseq.expr import (
     CompareOp,
     Comparison,
     Contains,
@@ -39,7 +39,7 @@ from remora.expr import (
     Not,
     Presence,
 )
-from remora.fields import FieldRef
+from wireseq.fields import FieldRef
 
 SRC = FieldRef[IPv4Address]("ip.src", "FT_IPv4", False)
 DST = FieldRef[IPv4Address]("ip.dst", "FT_IPv4", False)

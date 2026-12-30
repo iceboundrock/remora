@@ -2,7 +2,7 @@
 
 The pattern subset `Expr` accepts is the Python-re/PCRE2 intersection; DuckDB's
 RE2 is a third engine that cannot compile some of it. This module's rules are
-what `remora.compile.sql` refuses on, so they are pinned here twice: as pure
+what `wireseq.compile.sql` refuses on, so they are pinned here twice: as pure
 unit expectations, and (where duckdb is installed) against RE2 itself.
 
 It also carries the drift guard for the brace-quantifier grammar the two layers
@@ -15,9 +15,9 @@ import re
 
 import pytest
 
-from remora.compile.re2 import _BRACE as RE2_BRACE
-from remora.compile.re2 import MAX_REPEAT, unportable_reason
-from remora.expr import _QUANTIFIER_BRACE as EXPR_BRACE
+from wireseq.compile.re2 import _BRACE as RE2_BRACE
+from wireseq.compile.re2 import MAX_REPEAT, unportable_reason
+from wireseq.expr import _QUANTIFIER_BRACE as EXPR_BRACE
 
 PORTABLE = (
     "^ex.*com$",
@@ -64,7 +64,7 @@ UNPORTABLE = (
     ("(?:(?:a{500}){3}){0}", "1500"),
 )
 
-#: Patterns RE2 compiles perfectly well and remora refuses anyway, because the
+#: Patterns RE2 compiles perfectly well and wireseq refuses anyway, because the
 #: *meaning* forks: RE2 folds case by Unicode in both directions, so a non-ASCII
 #: pattern character can match ASCII text PCRE2 and Python `re` would not
 #: (U+212A KELVIN SIGN -> "k", U+017F LATIN SMALL LETTER LONG S -> "s"). The
@@ -153,7 +153,7 @@ class TestBraceGrammarAgreement:
     r"""`re2._BRACE` and `expr._QUANTIFIER_BRACE` must accept the same language.
 
     The two patterns are written out twice on purpose and **must stay
-    duplicated**: `expr.py` is a leaf module that imports nothing from remora,
+    duplicated**: `expr.py` is a leaf module that imports nothing from wireseq,
     and `re2.py` is a leaf that imports nothing but the stdlib, so neither can
     import the other and neither can be the single source for the other. A
     shared constant would need a third module both depend on, which is the

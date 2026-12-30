@@ -1,4 +1,4 @@
-"""Unit tests for the two-level pushdown query planner (:mod:`remora.planner`).
+"""Unit tests for the two-level pushdown query planner (:mod:`wireseq.planner`).
 
 Everything here runs without tshark: the planner only decides, so a Plan is
 asserted on directly and its residual predicate is evaluated against
@@ -22,9 +22,9 @@ from dfilter_corpus import (
     DF_SRC_AND_PORT,
     DF_SRC_OR_PORT,
 )
-from remora.expr import Expr
-from remora.fields import FieldRef, RawPacket
-from remora.planner import Plan, make_plan
+from wireseq.expr import Expr
+from wireseq.fields import FieldRef, RawPacket
+from wireseq.planner import Plan, make_plan
 
 SRC = FieldRef[IPv4Address]("ip.src", "FT_IPv4", False)
 DST = FieldRef[IPv4Address]("ip.dst", "FT_IPv4", False)

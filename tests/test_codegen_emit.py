@@ -14,11 +14,11 @@ from types import ModuleType
 import pytest
 
 from conftest import FakePacket
-from remora.codegen.emit import EmittedModule, emit_extras_map, emit_protocol, mangle_protocol
-from remora.codegen.parse import FieldDef, Protocol
-from remora.proto._meta import ProtocolBase
 from test_proto_seed import SEEDS, stub_fields
 from test_proto_seed import TestStubTablePairing as _StubTablePairing
+from wireseq.codegen.emit import EmittedModule, emit_extras_map, emit_protocol, mangle_protocol
+from wireseq.codegen.parse import FieldDef, Protocol
+from wireseq.proto._meta import ProtocolBase
 
 
 class TestMangleProtocol:
@@ -64,7 +64,7 @@ EXPECTED_UDP_PY = '''"""Generated protocol module for tshark layer ``udp`` — d
 
 from typing import ClassVar
 
-from remora.proto._meta import FieldTable, ProtocolBase
+from wireseq.proto._meta import FieldTable, ProtocolBase
 
 __all__ = ["UDP"]
 
@@ -83,8 +83,8 @@ class UDP(ProtocolBase):
 
 EXPECTED_UDP_PYI = """from datetime import timedelta
 
-from remora.fields import Field, MultiField
-from remora.proto._meta import ProtocolBase
+from wireseq.fields import Field, MultiField
+from wireseq.proto._meta import ProtocolBase
 
 class UDP(ProtocolBase):
     srcport: Field[int]
@@ -142,7 +142,7 @@ class TestEmitHappyPath:
         proto = Protocol(name="Ethernet", abbrev="eth")
         pyi = emit_protocol(proto, [make_field("eth.type", "FT_UINT16", "eth")]).pyi_source
         assert "MultiField" not in pyi
-        assert "from remora.fields import Field\n" in pyi
+        assert "from wireseq.fields import Field\n" in pyi
         assert "from datetime import" not in pyi
         assert "from ipaddress import" not in pyi
         assert "from uuid import" not in pyi
@@ -151,7 +151,7 @@ class TestEmitHappyPath:
         proto = Protocol(name="Domain Name System", abbrev="dns")
         fields = [make_field("dns.a", "FT_IPv4", "dns")]
         pyi = emit_protocol(proto, fields, multi=frozenset({"dns.a"})).pyi_source
-        assert "from remora.fields import MultiField\n" in pyi
+        assert "from wireseq.fields import MultiField\n" in pyi
         assert "    a: MultiField[IPv4Address]\n" in pyi
 
 
@@ -321,7 +321,7 @@ class TestEmitEdgeCases:
         emitted = emit_protocol(proto, [])
         assert "    _table_: ClassVar[FieldTable] = {}" in emitted.py_source
         assert "class EMPTY(ProtocolBase): ..." in emitted.pyi_source
-        assert "from remora.fields import" not in emitted.pyi_source
+        assert "from wireseq.fields import" not in emitted.pyi_source
         ast.parse(emitted.py_source)
         ast.parse(emitted.pyi_source)
 
@@ -497,10 +497,10 @@ def test_emitted_seed_modules_pass_ruff_lint(tmp_path: Path) -> None:
 
     That policy (settled in issue #19, see ``pyproject.toml``) is: generated
     modules are ``ruff check``-clean except for ``E501``, and the formatter
-    skips them entirely — ``src/remora/proto/*`` is in ``[tool.ruff.format]
+    skips them entirely — ``src/wireseq/proto/*`` is in ``[tool.ruff.format]
     exclude`` because a table entry is emitted on one line by design and
     reformatting the byte-exact emitter output would break
-    ``python -m remora.codegen check``. So this asserts lint only, with
+    ``python -m wireseq.codegen check``. So this asserts lint only, with
     ``E501`` ignored the same way ``per-file-ignores`` ignores it in-tree.
     """
     assert RUFF is not None
@@ -529,7 +529,7 @@ def test_long_abbrev_lines_exceed_ruff_limit() -> None:
     A table entry is emitted on one line by design (and a ``.pyi`` annotation,
     being a single attribute annotation, cannot be wrapped at all), so emitted
     sources are not E501-clean. Issue #19 settled the lint policy accordingly:
-    ``src/remora/proto/*`` ignores ``E501`` and is excluded from the formatter.
+    ``src/wireseq/proto/*`` ignores ``E501`` and is excluded from the formatter.
     This test pins the behavior that made that policy necessary.
     """
     abbrev = "longproto." + "sub." * 3 + "x" * 55

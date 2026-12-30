@@ -20,8 +20,8 @@ from typing import Any, assert_type
 
 import pytest
 
-from remora.fields import FieldNotProjectedError, FieldRef, RawPacket
-from remora.reader.fields_reader import (
+from wireseq.fields import FieldNotProjectedError, FieldRef, RawPacket
+from wireseq.reader.fields_reader import (
     ESCAPED_CHARS,
     OCC_SEP,
     UNESCAPE_MIN_VERSION,
@@ -263,16 +263,16 @@ class TestFieldsRowPacketContract:
         assert isinstance(row, RawPacket)
 
     def test_getitem_builds_protocol_view_that_reads_through(self) -> None:
-        from remora.fields import Field, MultiField
+        from wireseq.fields import Field, MultiField
 
         class FakeProto:
-            _remora_packet: RawPacket
+            _wireseq_packet: RawPacket
 
             src = Field(SRC_REF)
             port = MultiField(PORT_REF)
 
             def __init__(self, packet: RawPacket) -> None:
-                self._remora_packet = packet
+                self._wireseq_packet = packet
 
         (row,) = parse([f"1{UNIT_SEP}10.0.0.1{UNIT_SEP}51234{OCC_SEP}443{UNIT_SEP}"])
         # Static half of the contract: raw access and protocol-view typing.
@@ -297,7 +297,7 @@ class TestGoldenSample:
 @pytest.mark.skipif(shutil.which("tshark") is None, reason="tshark not installed")
 class TestIntegration:
     def test_live_tshark_matches_golden_parse(self) -> None:
-        from remora.reader.process import TsharkProcess
+        from wireseq.reader.process import TsharkProcess
 
         tshark = shutil.which("tshark")
         assert tshark is not None
@@ -367,7 +367,7 @@ class TestUnescapeIsGatedOnTsharkVersion:
     def test_release_candidate_and_git_spellings(self, version: str, expected: bool) -> None:
         """Only reachable via an explicit ``tshark_version=``.
 
-        :func:`remora.codegen.fingerprint.parse_tshark_version` normalizes
+        :func:`wireseq.codegen.fingerprint.parse_tshark_version` normalizes
         real ``tshark --version`` output down to ``X.Y.Z`` — it maps
         ``TShark (Wireshark) 4.4.0rc1 (...)`` to ``4.4.0`` — so a probed
         version never carries a suffix. These spellings reach the gate only

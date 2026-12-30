@@ -1,6 +1,6 @@
-# Remora
+# Wireseq
 
-Remora turns network captures into large, ordered datasets for validating and
+Wireseq turns network captures into large, ordered datasets for validating and
 demonstrating [SeqFrame](https://github.com/seqframe/seqframe), a Python library
 for data whose row order matters.
 
@@ -11,7 +11,7 @@ dynamic field access. It drives tshark directly, pushes supported filters down
 to it, and can optionally cache selected fields in a DuckDB workspace for
 repeated analysis. It does not depend on pyshark.
 
-## Remora and SeqFrame
+## Wireseq and SeqFrame
 
 Network captures suit ordered computation. They are easy to record or generate
 at any size, and questions about them often depend on order: how long a
@@ -22,20 +22,20 @@ pre-sorted dataset does not.
 
 The path between the two projects is a Parquet file:
 
-1. Remora reads the fields you choose through tshark into a
+1. Wireseq reads the fields you choose through tshark into a
    [DuckDB workspace](#duckdb-workspace).
 2. `export_parquet()` writes them to a file.
 3. SeqFrame reads that file, sorts it by an explicit key and does the ordered
    computation. [Packet ordering](docs/ordering.md) defines the keys.
 
-Remora keeps the protocol knowledge and SeqFrame the general ordered
-computation. Neither installs the other, and Remora ships no SeqFrame adapter,
+Wireseq keeps the protocol knowledge and SeqFrame the general ordered
+computation. Neither installs the other, and Wireseq ships no SeqFrame adapter,
 so examples use SeqFrame's own API.
 
 **Status:** the export works today. The SeqFrame examples, correctness checks and
-benchmarks are planned in [M6 (#167)](https://github.com/iceboundrock/remora/issues/167)
+benchmarks are planned in [M6 (#167)](https://github.com/seqframe/wireseq/issues/167)
 and not yet in this repository. Loading a large capture into a workspace is also
-slow for now ([#194](https://github.com/iceboundrock/remora/issues/194)).
+slow for now ([#194](https://github.com/seqframe/wireseq/issues/194)).
 
 ## Why the typed DSL?
 
@@ -46,17 +46,17 @@ cap = pyshark.FileCapture("capture.pcap", display_filter="ip.src == 10.0.0.1 && 
 src = pkt["ip"].src  # dynamic field access
 ```
 
-Remora builds a query from typed fields and returns parsed Python values:
+Wireseq builds a query from typed fields and returns parsed Python values:
 
 <!-- ci:exec -->
 ```python
-from remora import IP, TCP, Capture
+from wireseq import IP, TCP, Capture
 
 cap = Capture("capture.pcap").filter((IP.src == "10.0.0.1") & (TCP.port == 443))
 ```
 
 Generated stubs provide IDE completion and types such as `IPv4Address | None`
-for `pkt[IP].src`. Queries are lazy: iteration starts tshark, and Remora cleans
+for `pkt[IP].src`. Queries are lazy: iteration starts tshark, and Wireseq cleans
 up the subprocess when iteration finishes or the iterator is closed. Projections
 limit the fields read, and a workspace lets you query materialized columns
 without re-dissecting the capture each time.
@@ -65,8 +65,8 @@ without re-dissecting the capture each time.
 
 ### Prerequisites
 
-- Linux or macOS. Remora v1 supports only these two; native Windows is not
-  supported or tested. Windows users may be able to run Remora under WSL 2, which
+- Linux or macOS. Wireseq v1 supports only these two; native Windows is not
+  supported or tested. Windows users may be able to run Wireseq under WSL 2, which
   is untested and unsupported.
 - Python 3.13 or later. CI runs the full suite on Linux with Python 3.13 and 3.14,
   and the tests that need no tshark on macOS (Apple Silicon) with Python 3.13. The
@@ -79,7 +79,7 @@ without re-dissecting the capture each time.
 
 ### Supported Wireshark/TShark versions
 
-Remora supports only Wireshark/TShark release series maintained by the Wireshark
+Wireseq supports only Wireshark/TShark release series maintained by the Wireshark
 project. End-of-life (EOL) series are unsupported, even if a distribution still
 packages them or they happen to work. Check your binary with `tshark --version`
 and use the latest patch release of a maintained series.
@@ -101,17 +101,17 @@ Three other version facts are separate from this policy:
   at the time, not every maintained series. The macOS job runs no tshark.
 - **Code generation pin:** the shipped protocol modules are generated with the one
   build pinned in [codegen.toml](codegen.toml). You do not need that exact build
-  to use Remora.
+  to use Wireseq.
 
 ### Installation
 
 Install from the public GitHub repository:
 
 ```sh
-python -m pip install "remora @ git+https://github.com/iceboundrock/remora.git"
+python -m pip install "wireseq @ git+https://github.com/seqframe/wireseq.git"
 ```
 
-This project is pre-1.0. **Do not install `remora` by name from PyPI**: that
+This project is pre-1.0. **Do not install `wireseq` by name from PyPI**: that
 name belongs to an unrelated project. See [protocol extensions](#protocol-extensions)
 and [workspace](#duckdb-workspace) for optional dependencies.
 
@@ -123,7 +123,7 @@ below with your own capture. To try the exact example, download the repository's
 
 <!-- ci:run -->
 ```python
-from remora import IP, TCP, Capture
+from wireseq import IP, TCP, Capture
 
 cap = Capture("capture.pcap")
 
@@ -145,13 +145,13 @@ the parsed value. Scalar fields return a value or `None` when absent;
 multi-value fields return a tuple, or `()` when absent. For example,
 `pkt[TCP].port` is a `tuple[int, ...]`.
 
-Core protocols are available from `remora.proto`; `ETH`, `IP`, `TCP`, `UDP`
-and `DNS` are also exported from `remora`:
+Core protocols are available from `wireseq.proto`; `ETH`, `IP`, `TCP`, `UDP`
+and `DNS` are also exported from `wireseq`:
 
 <!-- ci:exec -->
 ```python
-from remora import IP, Capture
-from remora.proto import HTTP, QUIC, TLS
+from wireseq import IP, Capture
+from wireseq.proto import HTTP, QUIC, TLS
 
 query = (IP.src == "10.0.0.1") & (HTTP.request_method == "GET")
 handshake = QUIC.long_packet_type.present() | TLS.handshake_type.present()
@@ -166,7 +166,7 @@ truth value, and an expression raises `TypeError` when truth-tested.
 
 <!-- ci:exec -->
 ```python
-from remora import IP, TCP
+from wireseq import IP, TCP
 
 good = (IP.src == "10.0.0.1") & (TCP.port == 443)
 alternative = (IP.src == "10.0.0.1") | (IP.dst == "10.0.0.1")
@@ -181,7 +181,7 @@ not match.
 
 <!-- ci:exec -->
 ```python
-from remora import TCP
+from wireseq import TCP
 
 not_port_80 = TCP.port != 80
 present_and_not_80 = TCP.port.present() & (TCP.port != 80)
@@ -198,7 +198,7 @@ Use `select()` to name the fields your code reads. The planner normally uses
 
 <!-- ci:exec -->
 ```python
-from remora import IP, TCP, Capture
+from wireseq import IP, TCP, Capture
 
 cap = Capture("capture.pcap").filter(TCP.port == 443).select(IP.src, TCP.dstport)
 
@@ -235,16 +235,16 @@ expressions as SQL over those columns. Install the optional dependency from a
 checkout (the brackets must be quoted):
 
 ```sh
-git clone https://github.com/iceboundrock/remora.git
-python -m pip install './remora[workspace]'
+git clone https://github.com/seqframe/wireseq.git
+python -m pip install './wireseq[workspace]'
 ```
 
 With `capture.pcap` in the working directory:
 
 <!-- ci:run -->
 ```python
-from remora import IP, TCP
-from remora.workspace import Workspace
+from wireseq import IP, TCP
+from wireseq.workspace import Workspace
 
 with Workspace("capture.duckdb", mode="rw") as ws:
     ws.materialize("capture.pcap", [IP.src, IP.dst, TCP.port])
@@ -266,7 +266,7 @@ created on DuckDB 2.x cannot be opened by DuckDB 1.x; see
 [DuckDB versions](docs/workspace.md#duckdb-versions-and-the-file-format).
 PyArrow is a separate optional dependency needed for `Query.arrow()`, not for
 the Parquet export above; install both with
-`python -m pip install './remora[workspace,arrow]'` from the checkout's parent.
+`python -m pip install './wireseq[workspace,arrow]'` from the checkout's parent.
 
 ## Protocol extensions
 
@@ -275,19 +275,19 @@ separate distributions add domain-specific fields:
 
 | Distribution | Protocols |
 | --- | --- |
-| `remora-wireless` | `WLAN`, `RADIOTAP` |
-| `remora-industrial` | `MODBUS`, `MBTCP`, `DNP3` |
-| `remora-telecom` | `GTP`, `DIAMETER` |
+| `wireseq-wireless` | `WLAN`, `RADIOTAP` |
+| `wireseq-industrial` | `MODBUS`, `MBTCP`, `DNP3` |
+| `wireseq-telecom` | `GTP`, `DIAMETER` |
 
 These distributions are not currently published on PyPI. Install the ones you
 need from a checkout, alongside core; for example:
 
 ```sh
-git clone https://github.com/iceboundrock/remora.git
-python -m pip install ./remora ./remora/packages/remora-wireless
+git clone https://github.com/seqframe/wireseq.git
+python -m pip install ./wireseq ./wireseq/packages/wireseq-wireless
 ```
 
-Replace the package path with `remora-industrial` or `remora-telecom`, or list
+Replace the package path with `wireseq-industrial` or `wireseq-telecom`, or list
 multiple package paths. Although `pyproject.toml` defines `wireless`,
 `industrial`, `telecom`, and `all` extras, their protocol distributions cannot
 currently be resolved from PyPI. `all` also includes DuckDB and PyArrow.
@@ -297,13 +297,13 @@ but a type checker sees `object`:
 
 <!-- ci:exec -->
 ```python
-from remora.proto import WLAN
+from wireseq.proto import WLAN
 ```
 
 For static typing and IDE completion, import from the generated submodule:
 
 ```python
-from remora.proto.wlan import WLAN
+from wireseq.proto.wlan import WLAN
 ```
 
 ### Local generation (`psdsl gen`)
@@ -316,7 +316,7 @@ psdsl gen --protocols mqtt --out ./gen
 ```
 
 The generated `.py` and `.pyi` files can be imported as `gen.mqtt` when the
-parent of `gen` is on Python's import path and Remora is installed. Fields are
+parent of `gen` is on Python's import path and Wireseq is installed. Fields are
 scalar unless listed with `--multi`, and a repeated field left scalar returns
 only its first occurrence. See the [codegen guide](docs/codegen.md#worked-example-generating-a-non-core-protocol-with-psdsl-gen)
 for a complete example and multiplicity configuration.
@@ -334,8 +334,8 @@ Clone the repository and install the development environment with
 [uv](https://docs.astral.sh/uv/):
 
 ```sh
-git clone https://github.com/iceboundrock/remora.git
-cd remora
+git clone https://github.com/seqframe/wireseq.git
+cd wireseq
 uv sync
 uv run pytest
 uv run ruff check .
@@ -346,7 +346,7 @@ uv run mypy --strict .github/scripts/check_stub_resolution.py
 
 Some tests require a real tshark; use `uv run pytest -m "not integration"` to
 run without integration tests. Report problems or propose changes through
-[GitHub Issues](https://github.com/iceboundrock/remora/issues) and pull requests.
+[GitHub Issues](https://github.com/seqframe/wireseq/issues) and pull requests.
 For repository conventions, see [AGENTS.md](AGENTS.md).
 
 Protocol modules are generated, not hand-edited. See the
@@ -355,20 +355,20 @@ pinned tshark toolchain and drift-check procedure.
 
 ## Roadmap
 
-The [project roadmap (#166)](https://github.com/iceboundrock/remora/issues/166)
+The [project roadmap (#166)](https://github.com/seqframe/wireseq/issues/166)
 holds the current order of work.
 
-- In progress: [M6 SeqFrame validation and demos (#167)](https://github.com/iceboundrock/remora/issues/167).
-- Completed: [M1 typed capture queries (#40)](https://github.com/iceboundrock/remora/issues/40),
-  [M2 generation and distribution (#41)](https://github.com/iceboundrock/remora/issues/41),
-  [M3 operators, validation and docs (#42)](https://github.com/iceboundrock/remora/issues/42),
-  [M4 DuckDB workspace (#43)](https://github.com/iceboundrock/remora/issues/43)
-  and [M5 hardening (#106)](https://github.com/iceboundrock/remora/issues/106).
+- In progress: [M6 SeqFrame validation and demos (#167)](https://github.com/seqframe/wireseq/issues/167).
+- Completed: [M1 typed capture queries (#40)](https://github.com/seqframe/wireseq/issues/40),
+  [M2 generation and distribution (#41)](https://github.com/seqframe/wireseq/issues/41),
+  [M3 operators, validation and docs (#42)](https://github.com/seqframe/wireseq/issues/42),
+  [M4 DuckDB workspace (#43)](https://github.com/seqframe/wireseq/issues/43)
+  and [M5 hardening (#106)](https://github.com/seqframe/wireseq/issues/106).
 
 The general capture features get bug fixes. New work on them is taken on when
 SeqFrame validation or a demo needs it.
 
 ## License and support
 
-Remora is distributed under the [MIT License](LICENSE). For questions and bug
-reports, use [GitHub Issues](https://github.com/iceboundrock/remora/issues).
+Wireseq is distributed under the [MIT License](LICENSE). For questions and bug
+reports, use [GitHub Issues](https://github.com/seqframe/wireseq/issues).

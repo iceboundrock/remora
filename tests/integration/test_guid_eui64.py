@@ -29,13 +29,13 @@ from uuid import UUID
 
 import pytest
 
-from remora import DNS, Capture
-from remora.compile.predicate import compile_predicate
-from remora.compile.sql import UnsupportedSqlExprError
-from remora.expr import Expr
-from remora.fields import FieldRef, RawPacket
-from remora.proto import DHCP, ICMPV6, SIP
-from remora.values import convert
+from wireseq import DNS, Capture
+from wireseq.compile.predicate import compile_predicate
+from wireseq.compile.sql import UnsupportedSqlExprError
+from wireseq.expr import Expr
+from wireseq.fields import FieldRef, RawPacket
+from wireseq.proto import DHCP, ICMPV6, SIP
+from wireseq.values import convert
 
 GUID_EUI64 = Path(__file__).resolve().parent.parent / "fixtures" / "guid_eui64.pcap"
 
@@ -71,13 +71,13 @@ EXPECTED: dict[str, dict[int, object]] = {
     ICMPV6.opt_aro_eui64.name: {4: EUI64_A},
 }
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]
@@ -209,7 +209,7 @@ _IDS = [item.label for item in MATRIX]
 def workspace(tmp_path_factory: pytest.TempPathFactory) -> Path:
     duckdb = pytest.importorskip("duckdb")
     del duckdb
-    from remora.workspace import Workspace
+    from wireseq.workspace import Workspace
 
     path = tmp_path_factory.mktemp("guid_eui64") / "ws.duckdb"
     with Workspace(path, mode="rw") as ws:
@@ -235,7 +235,7 @@ class TestRowSetParity:
 
     @pytest.mark.parametrize("item", MATRIX, ids=_IDS)
     def test_workspace_sql(self, workspace: Path, item: Row) -> None:
-        from remora.workspace import Workspace
+        from wireseq.workspace import Workspace
 
         with Workspace(workspace) as ws:
             query = ws.query().filter(item.expr)
@@ -249,7 +249,7 @@ class TestRowSetParity:
 
 class TestWorkspaceRoundTrip:
     def test_rows_decode_to_the_built_values(self, workspace: Path) -> None:
-        from remora.workspace import Workspace
+        from wireseq.workspace import Workspace
 
         with Workspace(workspace) as ws:
             rows = {r.frame_number: r for r in ws.query().select(*ALL_REFS)}
@@ -263,7 +263,7 @@ class TestWorkspaceRoundTrip:
     def test_parquet_export_keeps_the_values(self, workspace: Path, tmp_path: Path) -> None:
         import duckdb
 
-        from remora.workspace import Workspace
+        from wireseq.workspace import Workspace
 
         target = tmp_path / "pkts.parquet"
         with Workspace(workspace) as ws:
@@ -291,7 +291,7 @@ class TestWorkspaceRoundTrip:
 
     def test_arrow_renders_a_guid_as_its_text(self, workspace: Path) -> None:
         pytest.importorskip("pyarrow")
-        from remora.workspace import Workspace
+        from wireseq.workspace import Workspace
 
         with Workspace(workspace) as ws:
             table = ws.query().select(DHCP.client_id_uuid, DNS.eui64).arrow()

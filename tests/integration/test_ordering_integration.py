@@ -16,9 +16,9 @@ import pytest
 
 pytest.importorskip("duckdb")
 
-from remora import TCP, UDP
-from remora.fields import FieldRef
-from remora.workspace import Workspace
+from wireseq import TCP, UDP
+from wireseq.fields import FieldRef
+from wireseq.workspace import Workspace
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
 ORDERING = FIXTURES_DIR / "ordering.pcap"
@@ -32,7 +32,7 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]

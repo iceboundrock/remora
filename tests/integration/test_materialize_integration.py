@@ -10,7 +10,7 @@ values -> column codec round trip, and that a real multi-occurrence field
 The filtered test's row set is compared against a *live* tshark run of the same
 display filter rather than against frame numbers copied from
 ``tests/fixtures/README.md``: the point of an integration test here is that
-Remora and tshark agree, which a hard-coded constant cannot show.
+Wireseq and tshark agree, which a hard-coded constant cannot show.
 """
 
 from __future__ import annotations
@@ -25,10 +25,10 @@ import pytest
 
 pytest.importorskip("duckdb")
 
-from remora import DNS, IP, TCP
-from remora.capture import _resolve_tshark
-from remora.reader.process import TsharkProcess
-from remora.workspace import (
+from wireseq import DNS, IP, TCP
+from wireseq.capture import _resolve_tshark
+from wireseq.reader.process import TsharkProcess
+from wireseq.workspace import (
     MaterializationMismatchError,
     Workspace,
     column_spec,
@@ -41,13 +41,13 @@ FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
 TCP_MIXED = FIXTURES_DIR / "tcp_mixed.pcap"
 DNS_MULTI = FIXTURES_DIR / "dns_multi.pcap"
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]

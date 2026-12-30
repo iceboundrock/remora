@@ -6,9 +6,9 @@ each rule is enforced in the test suite.
 
 | Backend | Where | Engine |
 | --- | --- | --- |
-| Display filter | `src/remora/compile/dfilter.py` → tshark `-Y` | Wireshark PCRE2 (`PCRE2_CASELESS`, no UTF/UCP) |
-| Python predicate | `src/remora/compile/predicate.py` | Python `re` over UTF-8 **bytes** |
-| DuckDB SQL | `src/remora/compile/sql.py` → the workspace `Query` | Google RE2 over UTF-8 **runes** |
+| Display filter | `src/wireseq/compile/dfilter.py` → tshark `-Y` | Wireshark PCRE2 (`PCRE2_CASELESS`, no UTF/UCP) |
+| Python predicate | `src/wireseq/compile/predicate.py` | Python `re` over UTF-8 **bytes** |
+| DuckDB SQL | `src/wireseq/compile/sql.py` → the workspace `Query` | Google RE2 over UTF-8 **runes** |
 
 ## Absent-field truth table
 
@@ -78,12 +78,12 @@ same rule.
 
 ## Regex support matrix
 
-`matches` is compiled by three different regex engines, so `remora.expr.Matches`
+`matches` is compiled by three different regex engines, so `wireseq.expr.Matches`
 restricts patterns at **construction** to the Python-`re` ∩ PCRE2 common subset,
-and `src/remora/compile/re2.py` states the *further* restriction RE2 imposes,
+and `src/wireseq/compile/re2.py` states the *further* restriction RE2 imposes,
 applied at **SQL compile time** by `compile_sql`.
 
-| Construct | Python `re` | PCRE2 | RE2 | remora policy |
+| Construct | Python `re` | PCRE2 | RE2 | wireseq policy |
 | --- | --- | --- | --- | --- |
 | literals, `.`, `^`, `$`, `\|`, groups, `(?:…)` | ✅ | ✅ | ✅ | accepted |
 | `*` `+` `?` `{m}` `{m,}` `{m,n}`, lazy `?` | ✅ | ✅ | ✅ | accepted |
@@ -124,7 +124,7 @@ and never zero the product; only `*`, `+`, and `?` contribute no factor at all.
 The layering is deliberate: PCRE2 and Python `re` run lookarounds and large
 repeats identically, and a caller who never opens a workspace should not lose
 them for a backend they never reach. `UnsupportedSqlExprError` names the
-construct, its position and RE2, and points at `remora.Capture`.
+construct, its position and RE2, and points at `wireseq.Capture`.
 
 Enforced by `tests/test_expr.py::TestMatchesCommonSubset` (construction),
 `tests/test_re2_portability.py` (the RE2 rules, cross-checked against DuckDB's
@@ -162,7 +162,7 @@ ASCII value: U+212A KELVIN SIGN folds onto `k` and U+017F LATIN SMALL LETTER
 LONG S onto `s`, so a pattern that is the single character U+212A matches the
 ASCII value `kelvin` on RE2 and on neither of the other two engines — and that
 value is pure ASCII, so the value-side guard above never fires. The pattern side
-is therefore closed in `src/remora/compile/re2.py`, which refuses any pattern
+is therefore closed in `src/wireseq/compile/re2.py`, which refuses any pattern
 that is not `isascii()`, checked first, ahead of the construct rules.
 
 With **both** halves in place the three engines are provably identical on what
@@ -208,7 +208,7 @@ display-filter engine matched against the real one. Left uncorrected, that is a
 quiet row-set fork between a pushed-down `-Y` filter and a fields-mode residual
 predicate — the divergence issue #74 was filed for.
 
-`src/remora/reader/fields_reader.py` inverts the escaping **when it can**, so a
+`src/wireseq/reader/fields_reader.py` inverts the escaping **when it can**, so a
 `RawPacket` from either reader carries the same value. The table is measured,
 not assumed: every byte `0x01`–`0x20`, `0x5c` and `0x7f` was probed through a
 pcapng frame comment on three builds — 4.2.2 and 4.4.5 from the Ubuntu
@@ -287,7 +287,7 @@ residual) equal on >= 4.4 and pinning the documented divergence below it, over
 The second place the two readers see one value in different representations is
 `FT_ABSOLUTE_TIME`. tshark renders an absolute time according to the reader
 mode, the field's display base and its own version, and before issue #117
-Remora read only epoch seconds — which `-T ek` never produces, so no absolute
+Wireseq read only epoch seconds — which `-T ek` never produces, so no absolute
 time was readable through an ek packet, and `frame.time` failed per packet in a
 projection. The renderings below were measured on 4.2.2 and 4.4.19 (the Ubuntu
 24.04 and Debian trixie packages) and 4.6.9 (Homebrew), over
@@ -311,7 +311,7 @@ instant, 2023-11-05 00:00:05.5 UTC, as each case prints it.
 
 <!-- abs-time-forms:end -->
 
-`values._parse_absolute_time` in `src/remora/values.py` accepts each of those
+`values._parse_absolute_time` in `src/wireseq/values.py` accepts each of those
 forms, because each names its instant unambiguously: epoch seconds, ISO 8601
 with an explicit offset (`Z`, `±HHMM` or `±HH:MM`), the pre-4.6 text when its
 zone is `UTC`, and `NULL`. The result is always an aware UTC `datetime`,
@@ -320,10 +320,10 @@ any other zone abbreviation, still raise: `IST` alone names three offsets, so
 reading it would be a guess.
 
 That leaves the local-time display before 4.6, whose zone is wherever tshark
-runs. `src/remora/reader/process.py` closes it by pinning `TZ=UTC0` in the
-environment of every tshark Remora spawns, `Capture` and the workspace alike,
+runs. `src/wireseq/reader/process.py` closes it by pinning `TZ=UTC0` in the
+environment of every tshark Wireseq spawns, `Capture` and the workspace alike,
 so the abbreviation is always `UTC`. The pin changes renderings and nothing
-else: Remora never sends tshark an absolute-time literal (see the time-literal
+else: Wireseq never sends tshark an absolute-time literal (see the time-literal
 entry below), so no filter depends on the zone.
 
 On 4.6 the pin is not redundant either, even though the ISO form carries its
@@ -349,11 +349,11 @@ parser for `FT_ABSOLUTE_TIME`. A `-` before a zero whole part (`-0.5`) can only
 be the fraction's own sign, and both read it as negative. An ISO offset whose
 minutes exceed 59 (`+0060`) raises rather than carrying into the hour.
 
-These renderings are stated for Linux and macOS, the only platforms Remora v1
+These renderings are stated for Linux and macOS, the only platforms Wireseq v1
 supports. Native Windows is not supported or tested, and WSL 2 is untested and
 unsupported.
 
-Earlier remoras read `-1.500000000` as -1.5 s, and a workspace stores
+Earlier wireseq versions read `-1.500000000` as -1.5 s, and a workspace stores
 `frame.time_epoch` read this way, so the fix raised the workspace schema
 version to 3 and a workspace written before it is refused at open and at attach
 rather than queried with the old instants (`docs/workspace.md`, "A parser
@@ -480,7 +480,7 @@ bytes:
   stops there. `-T ek` keeps the empty value. `-T fields` keeps it among
   other occurrences (frame 4), but a lone empty value (frame 11) prints as an
   empty column, which is how absence prints too: the reader limitation
-  `src/remora/reader/fields_reader.py` documents. The next section says what
+  `src/wireseq/reader/fields_reader.py` documents. The next section says what
   that costs.
 - An arc whose last octet keeps the continuation bit (`2b 06 81`) is dropped
   from the text.
@@ -525,7 +525,7 @@ neither a string nor a byte needle. tshark does accept a bare dotted literal
 So every value test runs over the printed text, in Python on the pcap path and
 in SQL over the stored text in the workspace. A residual that reads an OID field
 makes the planner read `-T ek` even when the query has a projection
-(`src/remora/planner.py`, step 6). In `-T fields` mode the residual would see
+(`src/wireseq/planner.py`, step 6). In `-T fields` mode the residual would see
 frame 11 as a packet without `snmp.name`, so `name == ""` would miss it and
 `name != ""` would select it, and the row set would depend on whether the query
 called `select()`.
@@ -577,7 +577,7 @@ The text type is the one shipped. #149 compared it with two structured forms:
 | workspace column | `VARCHAR` | `UINTEGER[]` | `UINTEGER[]` |
 | parse cost | none | about 1 µs | about 1 µs, as `uuid.UUID` |
 
-The recommendation is a small immutable `OID` class in `remora.values`. Until
+The recommendation is a small immutable `OID` class in `wireseq.values`. Until
 it lands, `str` stays, with the refusals above. The class should work like this:
 
 - It holds the arcs, orders by them numerically, and renders `str(oid)` as the
@@ -709,12 +709,12 @@ Migration follows #69's precedent for GUIDs:
   the join alone and the boundaries are unrecoverable for *any* choice of
   aggregator byte; only `-T ek` sees the truth. Pinned as a known trade-off by
   `tests/test_fields_reader.py`, not papered over.
-- **An absolute time in a rendering Remora does not read** raises `ValueError`
+- **An absolute time in a rendering Wireseq does not read** raises `ValueError`
   naming the text, at conversion time, so per packet rather than at plan time.
   Planning cannot do better: `tshark -G fields` does not report a field's
   display base, so nothing can tell in advance which form a projected field
   will print in. Every form measured above reads, so in practice this is a
-  tshark run whose zone is not UTC on a build before 4.6 — one Remora did not
+  tshark run whose zone is not UTC on a build before 4.6 — one Wireseq did not
   spawn — or a display base none of the three builds was observed using.
 - **Field text tshark could not decode as UTF-8** reaches the predicate backend
   as U+FFFD replacement characters, which cannot round-trip to the original

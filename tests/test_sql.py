@@ -13,13 +13,13 @@ from typing import Any, Final
 
 import pytest
 
-from remora.compile import sql as sql_backend
-from remora.compile.sql import SqlPredicate, UnsupportedSqlExprError, compile_sql
-from remora.expr import Expr
-from remora.fields import FieldRef
-from remora.values import FTYPE_TABLE
-from remora.workspace.naming import column_name
-from remora.workspace.types import COLUMN_TYPES, column_sql_type
+from wireseq.compile import sql as sql_backend
+from wireseq.compile.sql import SqlPredicate, UnsupportedSqlExprError, compile_sql
+from wireseq.expr import Expr
+from wireseq.fields import FieldRef
+from wireseq.values import FTYPE_TABLE
+from wireseq.workspace.naming import column_name
+from wireseq.workspace.types import COLUMN_TYPES, column_sql_type
 
 SRC = FieldRef[IPv4Address]("ip.src", "FT_IPv4", False)
 DST = FieldRef[IPv4Address]("ip.dst", "FT_IPv4", False)
@@ -365,7 +365,7 @@ class TestFloatGuardFollowsTheColumnType:
 
     ``isnan()`` is a DuckDB function over a ``DOUBLE`` column, not a statement
     about the Python type a literal happens to have, so ``_FLOAT_FTYPES`` is
-    derived from :data:`remora.workspace.types.COLUMN_TYPES`. The two
+    derived from :data:`wireseq.workspace.types.COLUMN_TYPES`. The two
     derivations agree today; pinning both directions is what keeps an ftype
     whose column stops being ``DOUBLE`` from silently keeping the guard, or
     gaining one it cannot run.
@@ -556,10 +556,10 @@ class TestMatches:
         assert result.sql == (
             'CASE WHEN strlen("http_host") <> length("http_host") '
             'OR contains("http_host", chr(10)) OR contains("http_host", chr(11)) '
-            'THEN error(\'remora: matches on "http_host" needs pure-ASCII text '
+            'THEN error(\'wireseq: matches on "http_host" needs pure-ASCII text '
             "free of newline (chr(10)) and vertical tab (chr(11)) — DuckDB RE2 "
             "and Wireshark PCRE2 disagree on anything else; run this filter on "
-            "the pcap path (remora.Capture)') "
+            "the pcap path (wireseq.Capture)') "
             "ELSE regexp_matches(\"http_host\", ?, 'i') END"
         )
         assert result.params == ("^ex.*com$",)
@@ -571,10 +571,10 @@ class TestMatches:
         assert result.sql == (
             'NOT (coalesce(CASE WHEN strlen("http_host") <> length("http_host") '
             'OR contains("http_host", chr(10)) OR contains("http_host", chr(11)) '
-            'THEN error(\'remora: matches on "http_host" needs pure-ASCII text '
+            'THEN error(\'wireseq: matches on "http_host" needs pure-ASCII text '
             "free of newline (chr(10)) and vertical tab (chr(11)) — DuckDB RE2 "
             "and Wireshark PCRE2 disagree on anything else; run this filter on "
-            "the pcap path (remora.Capture)') "
+            "the pcap path (wireseq.Capture)') "
             "ELSE regexp_matches(\"http_host\", ?, 'i') END, FALSE))"
         )
         assert result.params == ("x",)

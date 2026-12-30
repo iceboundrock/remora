@@ -8,15 +8,15 @@
 
 本文档讨论的正是这种“诚实性”：文件里存了什么、没存什么，什么会使其失效，它如何加锁，表如何离开它，以及缓存路径的语义在哪些地方与 pcap 路径完全一致、又在哪些地方显式报错拒绝。行集合绝不会静默分叉：缓存路径与 pcap 路径唯一可能回答不同的地方是正则表达式，而在那里它会直接抛错而不是给出错误答案。出于同一原因，两种语法结构会被直接拒绝——RE2 无法运行的 `matches` 模式，以及 `BLOB` 列上的 `contains`。
 
-通过 `workspace` 扩展安装：`pip install 'remora[workspace]'`（会安装 duckdb 2.0 或更高版本）；与 remora 其他部分一样，需要在 Linux 或 macOS 上使用 Python 3.13 或更高版本。原生 Windows 不受支持也未经测试；WSL 2 未经测试且不受支持。`remora.workspace` 是导入纯净的：导入它绝不会导入 duckdb，只有真正打开连接时才会加载。
+通过 `workspace` 扩展安装：`pip install 'wireseq[workspace]'`（会安装 duckdb 2.0 或更高版本）；与 wireseq 其他部分一样，需要在 Linux 或 macOS 上使用 Python 3.13 或更高版本。原生 Windows 不受支持也未经测试；WSL 2 未经测试且不受支持。`wireseq.workspace` 是导入纯净的：导入它绝不会导入 duckdb，只有真正打开连接时才会加载。
 
 ## 快速开始
 
 物化一个抓包文件、查询列并导出表：
 
 ```python
-from remora import IP, TCP
-from remora.workspace import Workspace
+from wireseq import IP, TCP
+from wireseq.workspace import Workspace
 
 with Workspace("capture.duckdb", mode="rw") as ws:
     result = ws.materialize("capture.pcap", [IP.src, IP.dst, TCP.port])
@@ -93,13 +93,13 @@ materialized 3 rows
 
 ### 读取器变更可能使所有旧键失效
 
-`-E separator=` 和 `-E aggregator=` 是有效 argv 的一部分，而 issue #74 为了防止携带控制字节的值破坏列分帧，把列分隔符从 `0x1f` 改成了 `0x0b`。由于整个 argv 都参与哈希，这会改变所有投影的缓存键：由旧版 remora 物化的工作区在复用时会抛出 `MaterializationMismatchError` 并指明 argv 不一致，需要重新物化到一个新的工作区文件。
+`-E separator=` 和 `-E aggregator=` 是有效 argv 的一部分，而 issue #74 为了防止携带控制字节的值破坏列分帧，把列分隔符从 `0x1f` 改成了 `0x0b`。由于整个 argv 都参与哈希，这会改变所有投影的缓存键：由旧版 wireseq 物化的工作区在复用时会抛出 `MaterializationMismatchError` 并指明 argv 不一致，需要重新物化到一个新的工作区文件。
 
-这是有意做出的选择，而不是把分隔符参数从键里豁免出去。转义与分帧决定了如何把 tshark 的字节变成落入列中的值，因此分帧不同的两个 remora 未必存下了相同的内容——豁免它们与忽略 `-d` 犯的是同一类错误。显式拒绝的代价是一次重新物化；静默命中的代价则是失去对缓存的信任。
+这是有意做出的选择，而不是把分隔符参数从键里豁免出去。转义与分帧决定了如何把 tshark 的字节变成落入列中的值，因此分帧不同的两个 wireseq 未必存下了相同的内容——豁免它们与忽略 `-d` 犯的是同一类错误。显式拒绝的代价是一次重新物化；静默命中的代价则是失去对缓存的信任。
 
 ### 解析器变更可能改变已存储值的含义
 
-缓存键描述的是 tshark 打印了什么，而不是 remora 如何解释它。issue #117 修正了从 tshark 的 epoch 秒数文本解析 1970 年前带小数时间戳的方式：tshark 把纪元前半秒打印为 `-1.500000000`，含义是 -1 s 加 0.5 s，而旧版 remora 把它读成了 -1.5 s（早了一秒）。每个工作区都会把 `frame.time_epoch` 存为 `frame_time`，且 argv 与 tshark 版本都没有变化，因此修复前写入的工作区在面对新请求时仍会命中或被回填，同时却保留着提前一秒的错误时间。
+缓存键描述的是 tshark 打印了什么，而不是 wireseq 如何解释它。issue #117 修正了从 tshark 的 epoch 秒数文本解析 1970 年前带小数时间戳的方式：tshark 把纪元前半秒打印为 `-1.500000000`，含义是 -1 s 加 0.5 s，而旧版 wireseq 把它读成了 -1.5 s（早了一秒）。每个工作区都会把 `frame.time_epoch` 存为 `frame_time`，且 argv 与 tshark 版本都没有变化，因此修复前写入的工作区在面对新请求时仍会命中或被回填，同时却保留着提前一秒的错误时间。
 
 因此这次修复将工作区 schema 版本从 2 提升到了 3，任何版本 2 的文件无论是以 `rw`、`ro` 打开还是被挂载，都会以 `SchemaVersionError` 拒绝。这会拒绝所有版本 2 文件，包括那些不包含 1970 年前帧的抓包文件，因为已存储的行无法替自己作证：请把抓包文件重新物化到一个新的工作区文件中。
 
@@ -109,7 +109,7 @@ issue #69 属于同类情形，只是变更的是列类型而非解析逻辑。�
 
 工作区需要 DuckDB 2.0 或更高版本。**在 DuckDB 2.x 上创建的工作区无法被 DuckDB 1.x 打开**：duckdb 1.5.6 会以关于文件版本号的 `IOException` 拒绝由 2.0.1 写入的文件。
 
-在 1.x 上创建的工作区无需重建。Remora 自身的布局在两者上完全相同，因此 schema 版本没有变化。以下是用 duckdb 1.5.6 创建工作区、再用 2.0.1 打开的实测结果：
+在 1.x 上创建的工作区无需重建。Wireseq 自身的布局在两者上完全相同，因此 schema 版本没有变化。以下是用 duckdb 1.5.6 创建工作区、再用 2.0.1 打开的实测结果：
 
 | 在 duckdb 2.0.1 上执行 | 结果 | 之后能否用 1.5.6 打开 |
 | --- | --- | --- |
@@ -135,9 +135,9 @@ issue #69 属于同类情形，只是变更的是列类型而非解析逻辑。�
 | `MaterializationMismatchError` | 其他任何组件不同 | 不写入任何内容；错误信息逐个列出发生变化的组件 |
 
 ```python
-from remora import IP, TCP
-from remora.proto import UDP
-from remora.workspace import MaterializationMismatchError, Workspace
+from wireseq import IP, TCP
+from wireseq.proto import UDP
+from wireseq.workspace import MaterializationMismatchError, Workspace
 
 with Workspace("capture.duckdb", mode="rw") as ws:
     first = ws.materialize("capture.pcap", [IP.src, TCP.port])
@@ -180,8 +180,8 @@ DuckDB **每个文件同一时间只允许一个写入者**，且读写连接在
 **`rw` 实际做了什么。** 它在操作之间不保留任何连接。每次 `write()` 都会围绕恰好一个事务打开一条短生命周期的读写连接：正常退出时提交，异常时回滚，无论哪种情况都会关闭。每个写方法（`materialize`、`build_streams`、`add_annotation` 等）都是恰好这样一个事务，回滚与及时释放锁都来源于此。请在你自己的代码里遵循同样纪律——**保持写入简短**——因为锁持有在整个 `with` 语句块期间，而不只是单条语句。
 
 ```python
-from remora import IP
-from remora.workspace import Workspace
+from wireseq import IP
+from wireseq.workspace import Workspace
 
 # Read-mostly: the default, and the one that lets other processes read too.
 with Workspace("capture.duckdb") as ws:
@@ -209,11 +209,11 @@ with Workspace("capture.duckdb", mode="rw") as ws:
 
 ### `compact()`
 
-DuckDB 的 checkpoint 只会截断**末尾**的空闲块。因此清空整张表基本能自动缩小文件，而*分散*的删除——删除标注、反复重新运行 `build_streams()`——会留下永久保留在文件内部的空闲块。`compact()` 用于回收这些空间：它把所有 schema、表和行重写到工作区旁边的临时数据库中，再通过对原文件进行原子重命名替换进来，使用 `os.replace`。每次压缩整理都会先在工作区旁创建专属的暂存目录 `remora-compact-<16 hex digits>`（保证名称未被其他任何东西占用），并在其内部写入一个指明工作区的 `remora-compact` 标记文件。该名称不依赖工作区文件名，因此文件名接近文件系统 255 字节上限的工作区也能压缩整理；且决定暂存目录归属哪一个工作区的是标记文件而非目录名。临时库写在该目录内部，名为 `compact.duckdb`，仅目录属主可进入。随后临时库从该处被原子替换进来，并在替换后删除暂存目录。由于名称为本次压缩整理独享，删除它不会波及已经在新文件上启动的另一次压缩整理的暂存目录。
+DuckDB 的 checkpoint 只会截断**末尾**的空闲块。因此清空整张表基本能自动缩小文件，而*分散*的删除——删除标注、反复重新运行 `build_streams()`——会留下永久保留在文件内部的空闲块。`compact()` 用于回收这些空间：它把所有 schema、表和行重写到工作区旁边的临时数据库中，再通过对原文件进行原子重命名替换进来，使用 `os.replace`。每次压缩整理都会先在工作区旁创建专属的暂存目录 `wireseq-compact-<16 hex digits>`（保证名称未被其他任何东西占用），并在其内部写入一个指明工作区的 `wireseq-compact` 标记文件。该名称不依赖工作区文件名，因此文件名接近文件系统 255 字节上限的工作区也能压缩整理；且决定暂存目录归属哪一个工作区的是标记文件而非目录名。临时库写在该目录内部，名为 `compact.duckdb`，仅目录属主可进入。随后临时库从该处被原子替换进来，并在替换后删除暂存目录。由于名称为本次压缩整理独享，删除它不会波及已经在新文件上启动的另一次压缩整理的暂存目录。
 
 标记文件还记录了临时库名称及其 `.wal` 名称当前是否归 compact 所有；无论是同一次压缩整理还是后来的压缩整理，所有清理都以这份记录为准。compact 在 `ATTACH` 之前先确认两个名称都未被占用，然后才声明所有权；只要有一个已被占用，就抛出 `WorkspaceError`。在重命名之前，它会把已完成的临时库的 inode 编号和状态变更时间（ctime）写入标记文件。从那时起，只有当该文件本身仍位于临时库名称上时，所有权才成立，因此重命名本身就终结了所有权，即使 compact 紧接着被强杀也是如此。在声明之前就已位于这两个名称上的文件，或在重命名之后才出现的文件，都不会被触碰；存放它的目录也会保留，但不再带有标记文件。在声明与重命名之间，这两个名称都归 compact 所有：请不要在暂存目录中放置任何东西。
 
-`compact()` 只删除它能证明归自己所有的东西：无论成功还是失败，都会删除自己的暂存目录；若在交换前失败，还会删除自己的临时库及其 `.wal`；此外，一旦拿到锁（从而确保该工作区没有正在运行的压缩整理），它还会清理此前被强杀的同工作区压缩整理遗留的暂存目录——前提是它是精确匹配 `remora-compact-<16 hex digits>` 名称的真实目录、归当前用户所有、包含指向本工作区的标记文件，且内部只有压缩整理自己写入的文件。工作区旁的其他任何内容无论叫什么名字都不会被触碰：符号链接、其他程序的文件或目录、另一个工作区（哪怕它起得像暂存目录的名字），以及混入了任何多余文件的暂存目录。这也包括比 #147 更早的 remora 在压缩整理中断时遗留的 `<name>.compacting` 和 `<name>.compacting.wal`；没有任何证据能证明它们属于 compact，因此请手动删除。比 #189 更早的 remora 遗留的暂存目录同样如此，因为其标记文件没有记录所有权声明。
+`compact()` 只删除它能证明归自己所有的东西：无论成功还是失败，都会删除自己的暂存目录；若在交换前失败，还会删除自己的临时库及其 `.wal`；此外，一旦拿到锁（从而确保该工作区没有正在运行的压缩整理），它还会清理此前被强杀的同工作区压缩整理遗留的暂存目录——前提是它是精确匹配 `wireseq-compact-<16 hex digits>` 名称的真实目录、归当前用户所有、包含指向本工作区的标记文件，且内部只有压缩整理自己写入的文件。工作区旁的其他任何内容无论叫什么名字都不会被触碰：符号链接、其他程序的文件或目录、另一个工作区（哪怕它起得像暂存目录的名字），以及混入了任何多余文件的暂存目录。这也包括比 #147 更早的 wireseq 在压缩整理中断时遗留的 `<name>.compacting` 和 `<name>.compacting.wal`；没有任何证据能证明它们属于 compact，因此请手动删除。`remora-compact-<16 hex digits>` 暂存目录同样如此：本项目在 #198 之前名为 Remora，compact 不会查找旧名称。
 
 | 属性 | 行为 |
 | --- | --- |
@@ -233,15 +233,15 @@ DuckDB 的 checkpoint 只会截断**末尾**的空闲块。因此清空整张表
 
 DuckDB 会先将已提交的行写入伴随文件 `<name>.wal`，再在 checkpoint 时刷入数据库文件；而创建该伴随文件时使用的是进程默认权限，而不是数据库文件的权限。在 duckdb 2.0.1 上实测：umask 为 `022` 时，把 `0o600` 的 `ws.duckdb` 放在 `0o755` 目录中，每次提交的 `write()` 都会创建权限为 `0o644` 的 `ws.duckdb.wal`，已提交的行就躺在里面，直到下一次 checkpoint（默认在连接关闭时）前任何本地用户都可以读取。崩溃遗留的 `.wal` 会一直保持这个状态。
 
-remora 无法从 DuckDB 外部修复这一点。在 DuckDB 创建 `.wal` 和向其中写入行之间没有任何挂钩点，事后 `chmod` 无法撤销在此期间其他用户已打开的文件描述符，而修改进程 `umask` 是进程全局操作且不是线程安全的。这是 DuckDB 的局限，跟踪于 #147；`tests/test_workspace_permissions.py` 用严格 `xfail` 固定了它，一旦未来某个 DuckDB 版本改为按数据库文件权限创建 `.wal`，该测试就会开始失败。
+wireseq 无法从 DuckDB 外部修复这一点。在 DuckDB 创建 `.wal` 和向其中写入行之间没有任何挂钩点，事后 `chmod` 无法撤销在此期间其他用户已打开的文件描述符，而修改进程 `umask` 是进程全局操作且不是线程安全的。这是 DuckDB 的局限，跟踪于 #147；`tests/test_workspace_permissions.py` 用严格 `xfail` 固定了它，一旦未来某个 DuckDB 版本改为按数据库文件权限创建 `.wal`，该测试就会开始失败。
 
-因此，请把敏感工作区放在只有属主可进入的目录中，例如 `0o700`。这能一并保护数据库文件、两个 `.wal` 伴随文件、`compact()` 的临时库以及崩溃遗留的一切产物。remora 绝不会修改该目录的权限：需由你自己设置。`compact()` 自己的临时库无需额外依赖这一点，因为它放在独立的 `0o700` 暂存目录里（见上表权限一行）。
+因此，请把敏感工作区放在只有属主可进入的目录中，例如 `0o700`。这能一并保护数据库文件、两个 `.wal` 伴随文件、`compact()` 的临时库以及崩溃遗留的一切产物。wireseq 绝不会修改该目录的权限：需由你自己设置。`compact()` 自己的临时库无需额外依赖这一点，因为它放在独立的 `0o700` 暂存目录里（见上表权限一行）。
 
 ## Parquet 导出
 
-Parquet 是 remora 的**导出**格式，绝不是它的存储格式。活动工作区保持 DuckDB 原生格式，因为它是*可变*的（标注正是原因所在）；Parquet 则是表离开工作区以供交付、归档或下游 Spark/Athena 加载的方式。将 Parquet 导入回工作区以及分区数据集布局均不在支持范围内。
+Parquet 是 wireseq 的**导出**格式，绝不是它的存储格式。活动工作区保持 DuckDB 原生格式，因为它是*可变*的（标注正是原因所在）；Parquet 则是表离开工作区以供交付、归档或下游 Spark/Athena 加载的方式。将 Parquet 导入回工作区以及分区数据集布局均不在支持范围内。
 
-整个导出过程就是一条 DuckDB `COPY … TO … (FORMAT PARQUET)` 语句，因此任意大小的表都能直接流式写入磁盘，无需让任何一行经过 Python。它属于*读取*操作：在 `mode="ro"` 下即可运行，绝不会打开写连接。它**不需要** pyarrow——pyarrow 仅用于 `Query.arrow()`，属于独立的 `remora[arrow]` 扩展。
+整个导出过程就是一条 DuckDB `COPY … TO … (FORMAT PARQUET)` 语句，因此任意大小的表都能直接流式写入磁盘，无需让任何一行经过 Python。它属于*读取*操作：在 `mode="ro"` 下即可运行，绝不会打开写连接。它**不需要** pyarrow——pyarrow 仅用于 `Query.arrow()`，属于独立的 `wireseq[arrow]` 扩展。
 
 可导出的表有且仅有三张，集合是封闭的——表名不能作为绑定参数，因此其他任何名字都会被拒绝而不是转义：
 
@@ -276,13 +276,13 @@ FROM 'pkts.parquet';
 
 ## 语义：NULL 与正则
 
-**[docs/zh/semantics.md](semantics.md)（英文原版：[docs/semantics.md](../semantics.md)）是这两项语义的唯一权威来源**，且受自动化检查保护——只是保护方式并不均匀，值得把细节说清。其缺失字段真值表会由 `tests/test_semantics_docs.py` 直接*从英文 markdown 中解析出来*，并与共享语义表（`tests/test_semantics_table.py`）在全部三个后端上实际运行的运算符集合比对。其正则矩阵不会被解析：测试检查的是文档中是否写明了来自 `remora.compile.re2` 的真实 RE2 重复上限与真实环视前缀，以及是否引用了 `remora.compile.sql` 实际发出的可移植文本守卫条件（全部从代码读取而非复制）。因此真值表不可能漂移；而矩阵中围绕这些常量的说明文字仍有可能漂移。
+**[docs/zh/semantics.md](semantics.md)（英文原版：[docs/semantics.md](../semantics.md)）是这两项语义的唯一权威来源**，且受自动化检查保护——只是保护方式并不均匀，值得把细节说清。其缺失字段真值表会由 `tests/test_semantics_docs.py` 直接*从英文 markdown 中解析出来*，并与共享语义表（`tests/test_semantics_table.py`）在全部三个后端上实际运行的运算符集合比对。其正则矩阵不会被解析：测试检查的是文档中是否写明了来自 `wireseq.compile.re2` 的真实 RE2 重复上限与真实环视前缀，以及是否引用了 `wireseq.compile.sql` 实际发出的可移植文本守卫条件（全部从代码读取而非复制）。因此真值表不可能漂移；而矩阵中围绕这些常量的说明文字仍有可能漂移。
 
 本节只列出缓存路径用户必须牢记在心的要点，不重复真值表本身。
 
 **缺失值。** 缺失字段在标量列中为 `NULL`，在多值列中为 `[]`。所有正向运算符在缺失字段上都为 False，所有取反运算符都为 True——在全部三个后端上（包括本后端）皆然。SQL 唯一需要推动才能对齐的地方是针对 `NULL` 标量的取反：在三值逻辑中 `NOT ("col" = ?)` 结果为 `NULL`，这会*丢弃* Wireshark 和 Python 谓词后端都会保留的行。因此 SQL 后端会**且仅在 `Not` 即将对其取反时**，在叶子节点（而非整棵子树）上将可为 `NULL` 的叶子包裹在 `coalesce(<leaf>, FALSE)` 中。所以 `TCP.port != 80` 在 pcap 和工作区上选出完全相同的行，包括没有 TCP 层的数据包。
 
-**正则。** `matches` 会到达三个不同的引擎：PCRE2（显示过滤器）、作用于字节的 Python `re`（谓词）和作用于 rune 的 Google RE2（DuckDB）。Remora 宁可拒绝也不产生分歧，分两层把关：
+**正则。** `matches` 会到达三个不同的引擎：PCRE2（显示过滤器）、作用于字节的 Python `re`（谓词）和作用于 rune 的 Google RE2（DuckDB）。Wireseq 宁可拒绝也不产生分歧，分两层把关：
 
 - **模式侧**（SQL 编译时）：环视、超过 1000 的有界重复（按嵌套路径上的因子乘积计算），以及**任意非 ASCII 模式字符**，都会抛出 `UnsupportedSqlExprError`。这些限制只在这里拒绝，不在 `Expr` 构造时拒绝，以便 pcap 路径继续保留 PCRE2 与 Python `re` 行为完全一致的语法结构。
 - **值侧**（查询运行时）：编译后的 `matches` 遇到任何非 ASCII、含换行符或含垂直制表符的值（这三种值形态对应引擎间真正产生分歧的四种机制：rune 与字节计数、Unicode 大小写折叠、`$` 锚定和 `\s` 定义）时，都会抛出指明列名的 DuckDB 错误。该守卫只检查值本身，因此拒绝的是一个超集：哪怕在根本观察不到差异的模式下，垂直制表符也会被拒绝。
@@ -290,9 +290,9 @@ FROM 'pkts.parquet';
 `UnsupportedSqlExprError` 也覆盖 `BLOB` 列上的 `contains`——在字节字段上 `contains` 意味着字节*子序列*，而 DuckDB 没有针对 `BLOB` 的子序列匹配。这是关于后端本身的声明，而非关于你的工作区的错误，它会原样向上传播。
 
 ```python
-from remora import IP, TCP
-from remora.expr import ValueRange
-from remora.proto import HTTP
+from wireseq import IP, TCP
+from wireseq.expr import ValueRange
+from wireseq.proto import HTTP
 
 # Identical row sets on both paths: no occurrence equals 80, absent field included.
 not_port_80 = TCP.port != 80
@@ -336,8 +336,8 @@ lookahead = HTTP.request_uri.matches("^/api/(?!internal)")
 它从 `pkts` 读取 9 个列，规则是**两个协议的全部 9 个列要么齐全，要么直接拒绝**——如果分开各自验证，一个没有 UDP 流量的抓包文件就会“成功”，把遗漏推迟到下一个抓包文件才暴露。只要有缺失，就会在任何 SQL 触碰 `pkts` 之前抛出 `MissingStreamFieldsError` 并列出确切的 abbrev。请提前物化它们：
 
 ```python
-from remora.fields import FieldRef
-from remora.proto import IP, TCP, UDP
+from wireseq.fields import FieldRef
+from wireseq.proto import IP, TCP, UDP
 
 # frame.len has no generated protocol module (frame is not in codegen.toml's
 # protocol set), so name it directly.
@@ -371,8 +371,8 @@ STREAM_FIELDS = [
 而且因为重放会在每次打开连接时执行，一旦某个挂载变得 DuckDB 无法继续履约——例如对端文件被删除，或被另一进程以读写模式打开——你接下来执行的任何操作都会失败，即便该操作完全没有提及该别名；这会被包装为指明别名、路径和补救方法（`detach()` 它）的 `WorkspaceError`，绝不会裸抛原始 duckdb 异常。
 
 ```python
-from remora import IP
-from remora.workspace import Workspace
+from wireseq import IP
+from wireseq.workspace import Workspace
 
 with Workspace("today.duckdb") as ws:
     ws.attach("yesterday.duckdb", "peer")

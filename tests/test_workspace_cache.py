@@ -23,9 +23,9 @@ pytest.importorskip("duckdb")
 
 from ipaddress import IPv4Address
 
-from remora.fields import FieldRef
-from remora.reader.fields_reader import OCC_SEP, UNIT_SEP
-from remora.workspace import (
+from wireseq.fields import FieldRef
+from wireseq.reader.fields_reader import OCC_SEP, UNIT_SEP
+from wireseq.workspace import (
     CacheKeyRecord,
     ColumnNameCollisionError,
     FieldRecord,
@@ -36,8 +36,8 @@ from remora.workspace import (
     fingerprint_pcap,
     materialize_into,
 )
-from remora.workspace.materialize import _argv_residue
-from remora.workspace.schema import (
+from wireseq.workspace.materialize import _argv_residue
+from wireseq.workspace.schema import (
     read_cache_keys,
     read_fields,
     read_pkts_columns,
@@ -1025,24 +1025,24 @@ class TestReaderChangeInvalidatesStoredKeys:
     ``-E separator=``/``-E aggregator=`` are part of the effective argv and
     the argv is hashed verbatim, so #74's move of the column separator from
     ``0x1f`` to ``0x0b`` changes the cache key of every projection. A
-    workspace materialized by a pre-#74 remora therefore refuses reuse rather
+    workspace materialized by a pre-#74 wireseq therefore refuses reuse rather
     than serving a hit computed under different framing.
 
     The refusal is what makes the "no separator carve-out" decision safe, so
-    it is pinned here rather than left to the prose: two remoras that frame
+    it is pinned here rather than left to the prose: two wireseq versions that frame
     columns differently do not necessarily turn one capture's bytes into the
     same column values, and a silent hit across that boundary would be the
     same class of mistake as ignoring ``-d``.
     """
 
-    #: The separator/aggregator pair every remora before #74 ran with.
+    #: The separator/aggregator pair every wireseq before #74 ran with.
     PRE_74_SEPARATORS = ("separator=\x1f", "aggregator=\x1e")
 
     def age_the_stored_key(self, ws_path: Path) -> tuple[str, ...]:
         """Rewrite the stored key's argv to its pre-#74 spelling; return it.
 
         The row is replaced rather than reconstructed, so everything the
-        comparison looks at except the argv stays exactly as this remora
+        comparison looks at except the argv stays exactly as this wireseq
         wrote it — the separator bytes are the only variable.
         """
         with Workspace(ws_path, mode="rw") as ws, ws.write() as con:
@@ -1090,7 +1090,7 @@ class TestReaderChangeInvalidatesStoredKeys:
             assert checksum(con, ["frame_number", "frame_time", "ip_src"]) == before
             assert count(con, "main.pkts") == 3
 
-    def test_a_workspace_this_remora_wrote_still_hits(self, tmp_path: Path) -> None:
+    def test_a_workspace_this_wireseq_wrote_still_hits(self, tmp_path: Path) -> None:
         # The control: the refusal above is caused by the aged argv and not by
         # something else the helper disturbed.
         pcap = make_pcap(tmp_path)

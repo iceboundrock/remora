@@ -13,8 +13,8 @@ happens to it.
 - ``<!-- ci:exec -->`` — typechecked AND executed in-process, with no tshark and
   no capture file. This is what catches protocol and field rot:
   ``ProtocolMeta.__getattr__`` types any attribute as ``Any`` and
-  ``remora.proto.__getattr__`` returns ``object``, so mypy accepts
-  ``IP.no_such_field`` and ``from remora.proto import NOSUCHPROTO`` — only
+  ``wireseq.proto.__getattr__`` returns ``object``, so mypy accepts
+  ``IP.no_such_field`` and ``from wireseq.proto import NOSUCHPROTO`` — only
   running the snippet raises ``AttributeError``/``ImportError``.
 - ``<!-- ci:run -->`` — typechecked AND executed against a real tshark
   (integration) with ``capture.pcap`` (a copy of ``tests/data/sample.pcap``) in
@@ -60,10 +60,10 @@ _MARKED_FENCE = re.compile(
 _MARKER_LINE = re.compile(r"^<!-- ci:.*-->[ \t]*\r?$", re.MULTILINE)
 
 #: Skip condition for the ``ci:run`` mode: no tshark, and no demand for one.
-#: ``REMORA_REQUIRE_TSHARK`` turns the skip into a failure, so a CI job that is
+#: ``WIRESEQ_REQUIRE_TSHARK`` turns the skip into a failure, so a CI job that is
 #: supposed to have tshark cannot quietly stop exercising these fences.
 NO_TSHARK = shutil.which(os.environ.get("TSHARK") or "tshark") is None and not os.environ.get(
-    "REMORA_REQUIRE_TSHARK"
+    "WIRESEQ_REQUIRE_TSHARK"
 )
 
 requires_tshark = pytest.mark.skipif(NO_TSHARK, reason="tshark not installed; skipping")
@@ -129,11 +129,11 @@ def needs_workspace(code: str) -> bool:
     """True when a fence drives the DuckDB workspace, so it needs the extra.
 
     ``ci:run`` fences otherwise need only tshark, and duckdb is optional
-    (``remora[workspace]``) — a checkout without it must still exercise the
+    (``wireseq[workspace]``) — a checkout without it must still exercise the
     fences that never touch it, so the two are selected apart rather than
     gated together.
     """
-    return "remora.workspace" in code
+    return "wireseq.workspace" in code
 
 
 def run_snippets_in(

@@ -11,8 +11,8 @@ from typing import assert_type
 
 import pytest
 
-from remora.expr import Comparison, Expr, Not
-from remora.fields import (
+from wireseq.expr import Comparison, Expr, Not
+from wireseq.fields import (
     Field,
     FieldNotProjectedError,
     FieldRef,
@@ -39,14 +39,14 @@ TTL_REF = FieldRef[int]("ip.ttl", "FT_UINT8", False)
 class FakeProto:
     """Stands in for a protocol class; #11's ProtocolBase builds these lazily."""
 
-    _remora_packet: RawPacket
+    _wireseq_packet: RawPacket
 
     src = Field(SRC_REF)
     port = MultiField(PORT_REF)
     ttl = Field(TTL_REF)
 
     def __init__(self, packet: RawPacket) -> None:
-        self._remora_packet = packet
+        self._wireseq_packet = packet
 
 
 def _proto(data: dict[str, tuple[str, ...]]) -> FakeProto:
@@ -144,11 +144,11 @@ class TestContracts:
         name_ref = FieldRef[str]("dns.qry.name", "FT_STRING", False)
 
         class P:
-            _remora_packet: RawPacket
+            _wireseq_packet: RawPacket
             name = Field(name_ref)
 
             def __init__(self, packet: RawPacket) -> None:
-                self._remora_packet = packet
+                self._wireseq_packet = packet
 
         assert P(FakePacket({})).name is None
         assert P(FakePacket({"dns.qry.name": ("",)})).name == ""

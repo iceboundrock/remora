@@ -27,11 +27,11 @@ from typing import assert_type
 
 import pytest
 
-from remora import IP, Capture
-from remora.expr import Expr
-from remora.fields import FieldRef, Packet, RawPacket
-from remora.proto import NTP
-from remora.values import convert
+from wireseq import IP, Capture
+from wireseq.expr import Expr
+from wireseq.fields import FieldRef, Packet, RawPacket
+from wireseq.proto import NTP
+from wireseq.values import convert
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE = ROOT / "data" / "sample.pcap"
@@ -122,13 +122,13 @@ def pre_epoch(tmp_path: Path) -> Path:
     return path
 
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]

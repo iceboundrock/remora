@@ -24,8 +24,8 @@ from dfilter_corpus import (
     GoldenCase,
     StubField,
 )
-from remora.compile.dfilter import UnsupportedExprError, compile_dfilter
-from remora.expr import Expr
+from wireseq.compile.dfilter import UnsupportedExprError, compile_dfilter
+from wireseq.expr import Expr
 
 NAN = float("nan")
 INF = float("inf")
@@ -229,7 +229,7 @@ class TestGuidAndEui64:
     """What #69's two richer ftypes push down, and what they refuse.
 
     The refusals are tshark version differences (4.2.2 vs 4.6.9), recorded in
-    the module docstring of remora.compile.dfilter; the row sets are compared
+    the module docstring of wireseq.compile.dfilter; the row sets are compared
     against a live tshark in tests/integration/test_guid_eui64.py.
     """
 
@@ -290,7 +290,7 @@ class TestOid:
     tshark rejects the quoted literal the str rendering would produce, on
     4.2.2, 4.4.19 and 4.6.9, and compares a bare one by its encoded bytes
     where the other backends compare the printed text (module docstring of
-    remora.compile.dfilter; tests/integration/test_oid.py pins both live).
+    wireseq.compile.dfilter; tests/integration/test_oid.py pins both live).
     """
 
     def test_presence_is_pushed(self) -> None:

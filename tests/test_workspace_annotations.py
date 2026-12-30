@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from remora.workspace import Workspace
-from remora.workspace.annotations import (
+from wireseq.workspace import Workspace
+from wireseq.workspace.annotations import (
     ANNOTATION_SCOPES,
     AnnotationRecord,
     add_annotation,
@@ -22,9 +22,9 @@ from remora.workspace.annotations import (
     remove_annotation,
     remove_annotations,
 )
-from remora.workspace.errors import WorkspaceError, WorkspaceModeError
-from remora.workspace.schema import add_field_column, create_schema
-from remora.workspace.types import column_spec
+from wireseq.workspace.errors import WorkspaceError, WorkspaceModeError
+from wireseq.workspace.schema import add_field_column, create_schema
+from wireseq.workspace.types import column_spec
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
@@ -299,7 +299,7 @@ class TestIdAllocation:
 
     def test_an_empty_table_without_the_mark_seeds_silently(self, tmp_path: Path) -> None:
         # The only state a real upgraded workspace can be in: every v1 file
-        # released remora wrote predates the annotations API, so its table is
+        # released wireseq wrote predates the annotations API, so its table is
         # empty. It has to keep working with no ceremony at all.
         path = tmp_path / "ws.duckdb"
         with Workspace(path, mode="rw") as ws:
@@ -313,7 +313,7 @@ class TestIdAllocation:
     def test_rows_without_the_mark_are_refused(self, tmp_path: Path) -> None:
         # Rows but no mark: the ids already issued and since deleted are
         # unrecoverable, so no computed seed can honour "never reused" and
-        # remora refuses rather than guessing.
+        # wireseq refuses rather than guessing.
         path = tmp_path / "ws.duckdb"
         with Workspace(path, mode="rw") as ws:
             ws.add_annotation("packet", 1, "a", created_at=UTC_NOW)
@@ -497,7 +497,7 @@ class TestSurvival:
                 con.execute(
                     "INSERT INTO main.pkts (frame_number, frame_time) VALUES (?, ?)",
                     # Naive: DuckDB TIMESTAMP is timezone-naive UTC by the
-                    # convention in remora.workspace.types.
+                    # convention in wireseq.workspace.types.
                     [frame, datetime(2026, 8, 18, 0, 0, frame)],
                 )
 

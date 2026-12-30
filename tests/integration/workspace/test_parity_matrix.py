@@ -1,7 +1,7 @@
 """The exhaustive Capture / Query parity matrix (issue #38).
 
-The two-class design — :class:`remora.Capture` over a tshark subprocess and
-:class:`remora.workspace.Query` over DuckDB — is only safe if both surfaces
+The two-class design — :class:`wireseq.Capture` over a tshark subprocess and
+:class:`wireseq.workspace.Query` over DuckDB — is only safe if both surfaces
 answer the same question for the same ``Expr``. ``test_query_parity.py`` next
 door spot-checks that; this module is the operator-by-operator table, run
 end to end over the committed fixture pcaps with a real tshark and a real
@@ -34,15 +34,15 @@ from pathlib import Path
 
 import pytest
 
-# duckdb ships as the optional remora[workspace] extra, so a checkout without
+# duckdb ships as the optional wireseq[workspace] extra, so a checkout without
 # it skips cleanly, naming the install. In CI the skip is not allowed: the
-# REMORA_REQUIRE_DUCKDB guard in tests/conftest.py stops the run outright, the
-# mirror of the REMORA_REQUIRE_TSHARK escape hatch below.
-pytest.importorskip("duckdb", reason="duckdb not installed; pip install 'remora[workspace]'")
+# WIRESEQ_REQUIRE_DUCKDB guard in tests/conftest.py stops the run outright, the
+# mirror of the WIRESEQ_REQUIRE_TSHARK escape hatch below.
+pytest.importorskip("duckdb", reason="duckdb not installed; pip install 'wireseq[workspace]'")
 
-from remora import DNS, IP, TCP, UDP, Capture
-from remora.expr import Expr
-from remora.workspace import Query, Workspace
+from wireseq import DNS, IP, TCP, UDP, Capture
+from wireseq.expr import Expr
+from wireseq.workspace import Query, Workspace
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent.parent / "fixtures"
 TCP_MIXED = FIXTURES_DIR / "tcp_mixed.pcap"
@@ -52,13 +52,13 @@ DNS_MULTI = FIXTURES_DIR / "dns_multi.pcap"
 TCP_MIXED_FRAMES = frozenset({1, 2, 3, 4, 5})
 DNS_MULTI_FRAMES = frozenset({1, 2, 3})
 
-# REMORA_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
+# WIRESEQ_REQUIRE_TSHARK (set in CI) turns "tshark missing" from a skip into a
 # hard failure, so a broken CI install can never silently skip the suite.
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]

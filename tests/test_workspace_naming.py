@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from remora.workspace.naming import SKELETON_COLUMNS, column_name, find_collisions
+from wireseq.workspace.naming import SKELETON_COLUMNS, column_name, find_collisions
 
 
 class TestColumnName:

@@ -21,15 +21,15 @@ import pytest
 
 pytest.importorskip("duckdb")
 
-from remora.proto.ip import IP
-from remora.proto.tcp import TCP
-from remora.workspace import Workspace
+from wireseq.proto.ip import IP
+from wireseq.proto.tcp import TCP
+from wireseq.workspace import Workspace
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         shutil.which(os.environ.get("TSHARK") or "tshark") is None
-        and not os.environ.get("REMORA_REQUIRE_TSHARK"),
+        and not os.environ.get("WIRESEQ_REQUIRE_TSHARK"),
         reason="tshark not installed; skipping integration tests",
     ),
 ]
@@ -151,7 +151,7 @@ class TestAttachRefusalsEndToEnd:
     def test_incompatible_and_missing_files_are_refused(
         self, workspaces: dict[str, Path], tmp_path: Path
     ) -> None:
-        from remora.workspace.errors import WorkspaceError
+        from wireseq.workspace.errors import WorkspaceError
 
         with Workspace(workspaces["vantage_a"]) as ws:
             with pytest.raises(WorkspaceError, match="no workspace at"):

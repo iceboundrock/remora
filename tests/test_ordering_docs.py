@@ -25,8 +25,8 @@ from docs_snippets import (
     snippets_for,
     typecheck_snippet,
 )
-from remora.fields import FieldRef
-from remora.workspace import Workspace, column_sql_type
+from wireseq.fields import FieldRef
+from wireseq.workspace import Workspace, column_sql_type
 from workspace_doubles import FRAME_NUMBER, FakeRunner, line, make_pcap
 
 if TYPE_CHECKING:
@@ -83,7 +83,7 @@ def ws_path(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def con() -> Iterator[DuckDBPyConnection]:
-    """A plain DuckDB connection: a consumer that knows nothing of remora."""
+    """A plain DuckDB connection: a consumer that knows nothing of wireseq."""
     connection: DuckDBPyConnection = duckdb.connect()
     try:
         yield connection

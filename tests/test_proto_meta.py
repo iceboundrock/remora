@@ -11,10 +11,10 @@ from unittest import mock
 import pytest
 
 from conftest import FakePacket
-from remora.expr import Comparison, Not
-from remora.fields import Field, FieldRef, MultiField
-from remora.proto import _meta
-from remora.proto._meta import FieldTable, ProtocolBase
+from wireseq.expr import Comparison, Not
+from wireseq.fields import Field, FieldRef, MultiField
+from wireseq.proto import _meta
+from wireseq.proto._meta import FieldTable, ProtocolBase
 
 
 def make_proto(name: str, table: FieldTable) -> type[ProtocolBase]:
@@ -169,7 +169,7 @@ class TestImportCostBudget:
             f'    "field_{i}": ("big.field_{i}", "FT_UINT32", 0),' for i in range(10_000)
         )
         source = (
-            "from remora.proto._meta import ProtocolBase\n\n"
+            "from wireseq.proto._meta import ProtocolBase\n\n"
             "class BIG(ProtocolBase):\n"
             '    _proto_ = "big"\n'
             "    _table_ = {\n" + entries + "\n    }\n"

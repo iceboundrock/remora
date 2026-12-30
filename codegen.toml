@@ -1,19 +1,19 @@
 # Single source of truth for the generated-artifact toolchain (issue #16).
 #
-# CI consumes this file through `python -m remora.codegen check`;
+# CI consumes this file through `python -m wireseq.codegen check`;
 # docs point here. The pinned tshark version appears nowhere else.
 
 [tshark]
 # Pinned tshark: the version ppa:wireshark-dev/stable ships for noble, the
 # ubuntu-24.04 image the CI tshark jobs pin.
 # Bumping it requires regenerating all committed artifacts
-# (`uv run python -m remora.codegen write`).
+# (`uv run python -m wireseq.codegen write`).
 version = "4.6.10"
 
 [generate]
-# tshark protocol abbrevs generated and committed under src/remora/proto/
+# tshark protocol abbrevs generated and committed under src/wireseq/proto/
 # (the issue #19 core set). Every entry must exist in the pinned dump;
-# `python -m remora.codegen write` errors loudly on a missing abbrev.
+# `python -m wireseq.codegen write` errors loudly on a missing abbrev.
 protocols = [
     "eth", "ip", "ipv6", "tcp", "udp", "dns",
     "http", "http2", "tls",
@@ -36,7 +36,7 @@ multi = [
     "dns.ptr.domain_name", "dns.mx.mail_exchange", "dns.txt",
 ]
 
-# Domain extras (issue #22): protocols shipped by the remora-<name>
+# Domain extras (issue #22): protocols shipped by the wireseq-<name>
 # distributions instead of core. Disjoint from [generate] protocols —
 # load_config errors on any protocol assigned twice. Seed sets only;
 # filling out the full domain catalogs is future generation work.

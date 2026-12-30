@@ -59,7 +59,7 @@ def test_exec_snippet_runs(index: int, code: str) -> None:
     """Executing an expression-building fence is what catches renamed fields.
 
     mypy cannot: ``ProtocolMeta.__getattr__`` types every protocol attribute as
-    ``Any`` and ``remora.proto.__getattr__`` returns ``object``, so a stale
+    ``Any`` and ``wireseq.proto.__getattr__`` returns ``object``, so a stale
     field or protocol name typechecks clean and only fails at runtime.
     """
     exec_snippet(code, f"<README ci:exec snippet {index}>")
@@ -97,7 +97,7 @@ def test_workspace_snippet_runs_against_sample_pcap(
     ``MissingStreamFieldsError``, and copy-pasteable straight out of the
     README. Running it is what catches that class of rot.
     """
-    pytest.importorskip("duckdb", reason="duckdb not installed; pip install 'remora[workspace]'")
+    pytest.importorskip("duckdb", reason="duckdb not installed; pip install 'wireseq[workspace]'")
     monkeypatch.chdir(tmp_path)
     run_snippets_in(tmp_path, README, "<README workspace>", where=needs_workspace)
     out = capsys.readouterr().out

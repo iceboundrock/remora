@@ -12,7 +12,7 @@ from typing import IO, Any
 
 import pytest
 
-from remora.workspace.cachekey import (
+from wireseq.workspace.cachekey import (
     CACHE_KEY_VERSION,
     PROBE_BYTES,
     PcapFingerprint,
@@ -445,7 +445,7 @@ class TestRecordAndStability:
         expected = key_for(cap)
         snippet = (
             "import sys;"
-            "from remora.workspace.cachekey import make_cache_key;"
+            "from wireseq.workspace.cachekey import make_cache_key;"
             "print(make_cache_key("
             "pcap=sys.argv[1], fields=['ip.dst','ip.src'], dfilter='tcp',"
             f"tshark_version='4.6.7', argv={BASE_ARGV!r}).key)"
@@ -480,7 +480,7 @@ class TestRecordAndStability:
 
 class TestPackageSurface:
     def test_public_names_are_exported(self) -> None:
-        import remora.workspace as workspace
+        import wireseq.workspace as workspace
 
         for name in (
             "CACHE_KEY_VERSION",
@@ -503,7 +503,7 @@ class TestPackageSurface:
             [
                 sys.executable,
                 "-c",
-                "import sys; import remora.workspace.cachekey; "
+                "import sys; import wireseq.workspace.cachekey; "
                 "sys.exit(1 if 'duckdb' in sys.modules else 0)",
             ],
             capture_output=True,
@@ -514,7 +514,7 @@ class TestPackageSurface:
 class TestStorageRoundTrip:
     def test_record_round_trips_through_the_workspace(self, tmp_path: Path) -> None:
         duckdb = pytest.importorskip("duckdb")
-        from remora.workspace.schema import create_schema, read_cache_key, record_cache_key
+        from wireseq.workspace.schema import create_schema, read_cache_key, record_cache_key
 
         pcap = write_pcap(tmp_path / "cap.pcap", bytes(large_payload()))
         record = make_cache_key(
@@ -541,7 +541,7 @@ class TestStorageRoundTrip:
         mistaken for an ASCII-only rule.
         """
         duckdb = pytest.importorskip("duckdb")
-        from remora.workspace.schema import create_schema, read_cache_key, record_cache_key
+        from wireseq.workspace.schema import create_schema, read_cache_key, record_cache_key
 
         pcap = write_pcap(tmp_path / "捕获.pcap", bytes(large_payload()))
         record = make_cache_key(

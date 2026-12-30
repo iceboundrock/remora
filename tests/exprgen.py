@@ -15,7 +15,7 @@ from collections.abc import Callable
 from ipaddress import IPv4Address, IPv6Address
 
 from dfilter_corpus import DST, HOST, PAYLOAD, PORT, RESPTIME, SRC, SRC6, SYN, StubField
-from remora.expr import (
+from wireseq.expr import (
     And,
     CompareOp,
     Comparison,
