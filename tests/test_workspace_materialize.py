@@ -20,6 +20,7 @@ from wireseq.compile.dfilter import UnsupportedExprError, compile_dfilter  # noq
 from wireseq.fields import FieldRef  # noqa: E402
 from wireseq.reader.fields_reader import OCC_SEP, UNIT_SEP  # noqa: E402
 from wireseq.reader.process import TsharkError, TsharkNotFoundError  # noqa: E402
+from wireseq.values import FTYPE_TABLE, convert  # noqa: E402
 from wireseq.workspace import (  # noqa: E402
     ColumnNameCollisionError,
     MaterializeResult,
@@ -31,6 +32,7 @@ from wireseq.workspace import (  # noqa: E402
     materialize_into,
 )
 from wireseq.workspace.schema import SCHEMA_VERSION, read_cache_key, read_fields  # noqa: E402
+from wireseq.workspace.types import column_spec  # noqa: E402
 from workspace_doubles import (  # noqa: E402
     FRAME_NUMBER,
     FRAME_TIME_T,
@@ -39,6 +41,7 @@ from workspace_doubles import (  # noqa: E402
     ROWS,
     TCP_PORT,
     FakeRunner,
+    SpyCon,
     count,
     line,
     make_pcap,
@@ -46,22 +49,6 @@ from workspace_doubles import (  # noqa: E402
     pkts_columns,
     reading,
 )
-
-
-class SpyCon:
-    """Connection proxy recording, per ``executemany``, its size and input consumed."""
-
-    def __init__(self, con: DuckDBPyConnection, runner: FakeRunner) -> None:
-        self._con = con
-        self._runner = runner
-        self.batches: list[tuple[int, int]] = []
-
-    def execute(self, *args: Any, **kwargs: Any) -> Any:
-        return self._con.execute(*args, **kwargs)
-
-    def executemany(self, sql: str, parameters: Any) -> Any:
-        self.batches.append((len(parameters), self._runner.pulled))
-        return self._con.executemany(sql, parameters)
 
 
 def materialized(tmp_path: Path, **kwargs: Any) -> tuple[Path, FakeRunner, MaterializeResult]:
@@ -210,7 +197,7 @@ class TestMaterializeInto:
                 runner=runner,
                 batch_size=4,
             )
-            recorded = list(spy.batches)
+            recorded = spy.batches("INSERT INTO main.pkts")
         assert result.row_count == 10
         assert result.batch_count == 3
         assert [size for size, _ in recorded] == [4, 4, 2]
@@ -241,7 +228,7 @@ class TestMaterializeInto:
                 runner=runner,
                 batch_size=batch_size,
             )
-            recorded = list(spy.batches)
+            recorded = spy.batches("INSERT INTO main.pkts")
         assert result.row_count == total
         assert result.batch_count == total // batch_size
         flushed = 0
@@ -364,6 +351,127 @@ class TestMaterializeInto:
         with pytest.raises(ValueError, match="batch_size must be at least 1"):
             materialized(tmp_path, batch_size=0)
         assert_untouched(tmp_path / "ws.duckdb")
+
+
+#: Raw tshark text at the edges of each column type, where a bulk bind could go
+#: wrong: range ends, both sides of a sign boundary, and text that looks like a
+#: literal. Integer ftypes derive theirs from the column width below.
+EDGE_TEXTS: dict[str, tuple[str, ...]] = {
+    "FT_IPv4": ("0.0.0.0", "127.255.255.255", "128.0.0.0", "255.255.255.255"),
+    "FT_IPv6": (
+        "::",
+        "::1",
+        "::8000:0:0:0",
+        "7fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "8000::",
+        "fe80::1",
+        "ff02::1",
+        "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+    ),
+    "FT_ETHER": ("00:00:00:00:00:00", "5c:78:30:30:00:27", "ff:ff:ff:ff:ff:ff"),
+    "FT_EUI64": ("00:00:00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff:ff:ff"),
+    "FT_BYTES": ("00", "5c7830", "ff002722"),
+    "FT_GUID": (
+        "00000000-0000-0000-0000-000000000000",
+        "7fffffff-ffff-ffff-ffff-ffffffffffff",
+        "80000000-0000-0000-0000-000000000000",
+        "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    ),
+    "FT_BOOLEAN": ("1", "0", "True", "False"),
+    "FT_ABSOLUTE_TIME": ("0.000000000", "1614597071.123456789", "-1.500000000"),
+    "FT_RELATIVE_TIME": ("0.0", "-0.000001", "-1.500000", "2678400.5", "9999999999.0"),
+    "FT_DOUBLE": ("0", "-0.0", "0.1", "1e308", "5e-324", "nan", "inf", "-inf"),
+}
+EDGE_TEXTS["FT_FLOAT"] = EDGE_TEXTS["FT_DOUBLE"]
+STR_EDGE_TEXTS = ("a", "NULL", "[1, 2]", "{'a': 1}", 'it\'s "q"', "日本", " lead ", "1", "\x00")
+INT_EDGES: dict[str, tuple[int, int]] = {
+    f"{'U' if low == 0 else ''}{name}": (low, high)
+    for name, bits in (("TINYINT", 8), ("SMALLINT", 16), ("INTEGER", 32), ("BIGINT", 64))
+    for low, high in ((0, 2**bits - 1), (-(2 ** (bits - 1)), 2 ** (bits - 1) - 1))
+}
+
+
+def edge_texts(ftype: str) -> tuple[str, ...]:
+    """Edge values for one ftype, as the raw text tshark would print."""
+    if ftype in EDGE_TEXTS:
+        return EDGE_TEXTS[ftype]
+    if FTYPE_TABLE[ftype].py_type is str:
+        return STR_EDGE_TEXTS
+    low, high = INT_EDGES[column_spec("x.value", ftype).sql_type]
+    return tuple(str(value) for value in (low, low + 1, high // 2, high // 2 + 1, high))
+
+
+class TestEveryFtypeIsStoredExactly:
+    """Bulk writes store what tshark printed, for every ftype in the table (#194).
+
+    One batch is one bound list per column, so a value's neighbours in the
+    batch can influence how DuckDB infers the list's type. Each case therefore
+    runs with values alone in a batch, a few together, and all together.
+    """
+
+    @pytest.mark.parametrize("batch_size", [1, 3, 1024])
+    @pytest.mark.parametrize("path", ["fresh", "backfill"])
+    @pytest.mark.parametrize("multi", [False, True], ids=["scalar", "multi"])
+    @pytest.mark.parametrize("ftype", sorted(FTYPE_TABLE))
+    def test_values_read_back(
+        self, tmp_path: Path, ftype: str, multi: bool, path: str, batch_size: int
+    ) -> None:
+        texts = edge_texts(ftype)
+        # Absent first and last, so a batch can start with, end with or hold
+        # nothing but an absent value.
+        raws: list[tuple[str, ...]] = [(), *((text,) for text in texts), ()]
+        if multi:
+            raws += [texts, tuple(reversed(texts)), ()]
+        ref: FieldRef[Any] = FieldRef("x.value", ftype, multi)
+        numbers = [str(number) for number in range(1, len(raws) + 1)]
+        frames = [line(number, f"1614597071.{number}") for number in numbers]
+        # Each run's lines, matching the projection it asks tshark for: a fresh
+        # run gets the whole row, a backfill the row key and the new field.
+        runs: list[tuple[list[FieldRef[Any]], list[str]]]
+        if path == "fresh":
+            runs = [([ref], [line(f, raw) for f, raw in zip(frames, raws, strict=True)])]
+        else:
+            runs = [
+                ([], frames),
+                ([ref], [line(n, raw) for n, raw in zip(numbers, raws, strict=True)]),
+            ]
+        pcap = make_pcap(tmp_path)
+        ws_path = tmp_path / "ws.duckdb"
+        for fields, lines in runs:
+            with Workspace(ws_path, mode="rw") as ws, ws.write() as con:
+                result = materialize_into(
+                    con,
+                    pcap=pcap,
+                    fields=fields,
+                    tshark="tshark",
+                    tshark_version="4.6.7",
+                    runner=FakeRunner(lines),
+                    batch_size=batch_size,
+                )
+        assert result.outcome == ("materialized" if path == "fresh" else "backfilled")
+        assert result.row_count == len(raws)
+        assert result.batch_count == -(-len(raws) // batch_size)
+
+        spec = column_spec("x.value", ftype, multi)
+        with reading(ws_path) as con:
+            stored = [
+                row[0]
+                for row in con.execute(
+                    "SELECT x_value FROM main.pkts ORDER BY frame_number"
+                ).fetchall()
+            ]
+        # An absent multi-value field is [], never NULL; decode would hide that.
+        assert [value for value, raw in zip(stored, raws, strict=True) if not raw] == [
+            [] if multi else None for raw in raws if not raw
+        ]
+        expected = [
+            tuple(convert(ftype, text) for text in raw)
+            if multi
+            else (convert(ftype, raw[0]) if raw else None)
+            for raw in raws
+        ]
+        # repr, because nan != nan and -0.0 == 0.0.
+        assert [repr(spec.decode(value)) for value in stored] == [repr(v) for v in expected]
 
 
 class TestDetectTsharkVersion:

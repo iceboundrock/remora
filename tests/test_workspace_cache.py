@@ -12,7 +12,7 @@ import hashlib
 import os
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
@@ -38,6 +38,7 @@ from wireseq.workspace import (
 )
 from wireseq.workspace.materialize import _argv_residue
 from wireseq.workspace.schema import (
+    BACKFILL_SCAN_TABLE,
     read_cache_keys,
     read_fields,
     read_pkts_columns,
@@ -51,6 +52,7 @@ from workspace_doubles import (
     ROWS,
     TCP_PORT,
     FakeRunner,
+    SpyCon,
     count,
     line,
     make_pcap,
@@ -405,9 +407,25 @@ class TestBackfill:
         first_lines = [line(str(n), f"16145970{70 + n}.0", "10.0.0.1") for n in range(1, 11)]
         run(ws_path, pcap, [IP_SRC], lines=first_lines)
         backfill_lines = [line(str(n), "443") for n in range(1, 11)]
-        _runner, second = run(ws_path, pcap, [IP_SRC, TCP_PORT], lines=backfill_lines, batch_size=4)
+        runner = FakeRunner(backfill_lines)
+        with Workspace(ws_path, mode="rw") as ws, ws.write() as con:
+            spy = SpyCon(con, runner)
+            second = materialize_into(
+                cast("DuckDBPyConnection", spy),
+                pcap=pcap,
+                fields=[IP_SRC, TCP_PORT],
+                tshark="tshark",
+                tshark_version="4.6.7",
+                runner=runner,
+                batch_size=4,
+            )
         assert second.row_count == 10
         assert second.batch_count == 3
+        # One UPDATE and one staging INSERT per batch, never one per row, and
+        # no more of the scan pulled than the batches written so far.
+        written = [(4, 4), (4, 8), (2, 10)]
+        assert spy.batches("UPDATE main.pkts") == written
+        assert spy.batches(f"INSERT INTO {BACKFILL_SCAN_TABLE}") == written
         with reading(ws_path) as con:
             assert count(con, "main.pkts WHERE list_contains(tcp_port, 443)") == 10
 

@@ -54,6 +54,11 @@ packets, the filter selecting 1 000 of them), across four runs:
 * speedup over the projected baseline: 47-54x, so materialization pays for
   itself after 61-83 repeat queries
 
+The materialize and break-even figures there predate #194, which stopped writing
+one row per statement. One run after it, on an i7-8700K (TShark 5.0.1, duckdb
+2.0.1): materialize 0.73 s, ``-T fields`` 0.52 s, cached query 0.0049 s, so
+materialization pays for itself after 2 repeat queries.
+
 The spread across those runs is the point of the median: one run's ek side
 stalled at 0.92 s on a single iteration and the median moved by nothing.
 

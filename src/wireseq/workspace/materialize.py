@@ -42,13 +42,25 @@ for ``frame.time_epoch`` and stores it in ``frame_time``, and a caller
 *requesting* ``frame.time`` or ``frame.number`` gets no extra column — the row
 key already holds that data.
 
-Why batches bind plain values, never Arrow
-------------------------------------------
+Why batches bind one list per column, never rows and never Arrow
+----------------------------------------------------------------
 Rows are encoded through :meth:`~wireseq.workspace.types.ColumnSpec.encode_raw`
-and appended with ``executemany`` in bounded batches: memory stays flat on a
-capture of any size, and the input is consumed lazily, one batch at a time.
-Arrow record batches would be the obvious faster path and are deliberately not
-taken — :mod:`wireseq.workspace.types` documents the hazard: DuckDB exports
+and written in bounded batches: memory stays flat on a capture of any size, and
+the input is consumed lazily, one batch at a time. Each batch is one statement
+that binds one Python list per column and expands them side by side with
+``unnest`` (:func:`_unnest_columns`). ``executemany`` stored the same values but
+ran one statement per row, about 2,200 rows/s whatever the capture's size
+(#194), so do not go back to it.
+
+``unnest`` pads a shorter list with ``NULL`` rather than failing, so the lists
+must be equally long: :func:`_stream_batches` pivots whole rows with a strict
+``zip`` and never appends to columns separately. Each list is cast to its
+column's type explicitly, so a batch in which a field is absent from every
+packet, which has no element to infer a type from, binds like any other.
+
+Arrow record batches would be another fast path and are deliberately not
+taken. PyArrow is not a ``wireseq[workspace]`` dependency, and
+:mod:`wireseq.workspace.types` documents a hazard: DuckDB exports
 ``UHUGEINT`` through Arrow as ``decimal128(38, 0)`` read as *signed*, so every
 ``FT_IPv6`` address with the high bit set (all link-local and multicast
 traffic) would arrive two's-complement negative. The DuckDB-native bind path is
@@ -101,7 +113,8 @@ The second scan projects ``frame.number`` plus the new fields and nothing else:
 ``frame.time_epoch`` is already stored, and re-projecting fields that already
 have columns would rewrite data that is by definition unchanged. Rows are
 matched on ``frame_number`` — the row key by convention (#25) — and each new
-column is filled by ``UPDATE``, so no existing column is touched. Absent values
+column is filled by ``UPDATE``, one statement per batch that joins the batch's
+bound lists to ``pkts``, so no existing column is touched. Absent values
 are encoded exactly as a fresh run encodes them (``NULL`` for a scalar, ``[]``
 for a multi-value column, never ``NULL`` in a list column), which is what makes
 a backfilled workspace indistinguishable from one materialized in a single run:
@@ -169,7 +182,7 @@ truth is exactly what cannot be determined from here.
    codec.
 3. **A backfill's row keys are matchable.** ``pkts`` has no ``PRIMARY KEY``
    (#25), so ``frame_number``'s uniqueness is convention: a duplicate would
-   make ``UPDATE ... WHERE frame_number = ?`` fan one scanned row's values
+   make the ``UPDATE`` matching on ``frame_number`` fan one scanned row's values
    out across several stored rows, and a ``NULL`` one would match nothing.
    Verified before a column is added or a row touched, and only on the
    backfill path — a hit writes nothing, so it cannot fan out.
@@ -365,7 +378,7 @@ class MaterializeResult:
         outcome: Whether the call materialized, hit the cache, or backfilled.
         row_count: Packet rows this call wrote — appended on a first
             materialization, updated on a backfill, ``0`` on a hit.
-        batch_count: ``executemany`` batches those rows were written in.
+        batch_count: Batches those rows were written in.
         cache_key: The cache key the workspace now holds, and every component
             it covers. On a backfill it describes the *union* field set.
         dfilter: Display filter pushed to tshark, or ``None`` when unfiltered.
@@ -551,8 +564,8 @@ def materialize_into(
             :func:`detect_tshark_version`. Taken as a parameter rather than
             probed here so one detection can serve many materializations.
         runner: Builds the tshark run from the argv; the injection seam.
-        batch_size: Rows per ``executemany``. Bounds memory, and the input is
-            consumed lazily one batch at a time.
+        batch_size: Rows per write. Bounds memory, and the input is consumed
+            lazily one batch at a time.
         created_at: Timestamp for the catalog rows; ``now`` in UTC when
             omitted.
 
@@ -701,29 +714,23 @@ def _materialize_fresh(
     for spec in specs:
         add_field_column(con, spec.column_name, spec.sql_type)
     insert_specs = [_FRAME_NUMBER_SPEC, _FRAME_TIME_SPEC, *specs]
-    insert_sql = "INSERT INTO main.pkts ({}) VALUES ({})".format(
+    insert_sql = "INSERT INTO main.pkts ({}) SELECT {}".format(
         ", ".join(_quote_identifier(spec.column_name) for spec in insert_specs),
-        ", ".join("?" for _ in insert_specs),
+        _unnest_columns(insert_specs),
     )
-    row_count = 0
-    batch_count = 0
-    batch: list[list[Any]] = []
-    # tshark escapes -T fields values invertibly from 4.4 (see the reader's
-    # module docstring), so this holds for every version the check at the top
-    # of materialize_into lets through.
-    unescape_values = escaping_is_reversible(tshark_version)
-    with runner(argv) as lines:
-        for row in FieldsReader(lines, projection_refs, unescape_values=unescape_values):
-            batch.append([spec.encode_raw(row.get_raw(spec.abbrev)) for spec in insert_specs])
-            if len(batch) >= batch_size:
-                con.executemany(insert_sql, batch)
-                row_count += len(batch)
-                batch_count += 1
-                batch = []
-    if batch:
-        con.executemany(insert_sql, batch)
-        row_count += len(batch)
-        batch_count += 1
+
+    def insert(columns: list[list[Any]]) -> None:
+        con.execute(insert_sql, columns)
+
+    row_count, batch_count = _stream_batches(
+        insert,
+        runner=runner,
+        argv=argv,
+        projection_refs=projection_refs,
+        specs=insert_specs,
+        tshark_version=tshark_version,
+        batch_size=batch_size,
+    )
     field_records = _field_records(specs, record.created_at)
     register_fields(con, field_records)
     record_cache_key(con, record)
@@ -736,6 +743,66 @@ def _materialize_fresh(
         fields=field_records,
         added_fields=field_records,
     )
+
+
+def _unnest_columns(specs: Sequence[ColumnSpec]) -> str:
+    """The ``SELECT`` list expanding one bound list per spec into rows.
+
+    ``unnest`` peels one list level, so a multi-value column's ``T[][]``
+    yields its ``T[]`` values. See the module docs on batches for the cast and
+    for why the lists must be equally long.
+    """
+    return ", ".join(f"unnest(?::{spec.sql_type}[])" for spec in specs)
+
+
+def _stream_batches(
+    write: Callable[[list[list[Any]]], None],
+    *,
+    runner: TsharkRunner,
+    argv: Sequence[str],
+    projection_refs: Sequence[FieldRef[Any]],
+    specs: Sequence[ColumnSpec],
+    tshark_version: str,
+    batch_size: int,
+) -> tuple[int, int]:
+    """Run tshark and hand its encoded rows to ``write`` in bounded batches.
+
+    Args:
+        write: Called once per batch with one list per spec, in ``specs``
+            order, all of the batch's length. Never called with no rows.
+        runner: Builds the tshark run from ``argv``.
+        argv: The argv to run; it must project ``projection_refs``.
+        projection_refs: The projection, in ``-e`` order.
+        specs: The columns to encode, each projected by ``projection_refs``.
+        tshark_version: Version of the binary, which decides unescaping.
+        batch_size: Rows per batch.
+
+    Returns:
+        The number of rows and of batches written.
+    """
+    row_count = 0
+    batch_count = 0
+    batch: list[list[Any]] = []
+
+    def flush() -> None:
+        nonlocal row_count, batch_count, batch
+        write([list(column) for column in zip(*batch, strict=True)])
+        row_count += len(batch)
+        batch_count += 1
+        batch = []
+
+    # tshark escapes -T fields values invertibly from 4.4 (see the reader's
+    # module docstring), so this holds for every version the check at the top
+    # of materialize_into lets through.
+    unescape_values = escaping_is_reversible(tshark_version)
+    with runner(argv) as lines:
+        for row in FieldsReader(lines, projection_refs, unescape_values=unescape_values):
+            batch.append([spec.encode_raw(row.get_raw(spec.abbrev)) for spec in specs])
+            if len(batch) >= batch_size:
+                flush()
+    if batch:
+        flush()
+    return row_count, batch_count
 
 
 def _field_records(
@@ -863,14 +930,14 @@ def _refuse_broken_pkts_schema(
 def _refuse_unusable_row_keys(con: DuckDBPyConnection) -> None:
     """Refuse a backfill over ``pkts`` rows that cannot be matched one to one.
 
-    A backfill fills its new columns with ``UPDATE ... WHERE frame_number =
-    ?``, which silently fans out across every row sharing a frame number and
-    silently matches none for a ``NULL`` one. ``pkts`` has no ``PRIMARY KEY``
-    to prevent either — DuckDB would back one with an ART index that taxes the
-    bulk append path (#25) — so ``frame_number``'s uniqueness is a convention,
-    and the convention is verified here rather than assumed. Checked *before*
-    any column is added or any row updated, so a corrupt workspace is refused
-    having been read and not written.
+    A backfill fills its new columns with an ``UPDATE`` matching on
+    ``frame_number``, which silently fans out across every row sharing a frame
+    number and silently matches none for a ``NULL`` one. ``pkts`` has no
+    ``PRIMARY KEY`` to prevent either — DuckDB would back one with an ART index
+    that taxes the bulk append path (#25) — so ``frame_number``'s uniqueness is a
+    convention, and the convention is verified here rather than assumed. Checked
+    *before* any column is added or any row updated, so a corrupt workspace is
+    refused having been read and not written.
 
     The cost is one statement of two aggregate passes over a single ``BIGINT``
     column, paid once per backfill (never on a hit, which writes nothing and
@@ -1077,34 +1144,44 @@ def _backfill(
     argv = _build_argv(tshark, pcap, dfilter, projection_refs)
     for spec in new_specs:
         add_field_column(con, spec.column_name, spec.sql_type)
-    update_sql = "UPDATE main.pkts SET {} WHERE frame_number = ?".format(
-        ", ".join(f"{_quote_identifier(spec.column_name)} = ?" for spec in new_specs)
+    # The row key leads the batch. The batch's columns are aliased by position,
+    # so no pkts column name can be mistaken for one of them.
+    batch_specs = [_FRAME_NUMBER_SPEC, *new_specs]
+    aliases = [f"c{index}" for index in range(len(batch_specs))]
+    update_sql = "UPDATE main.pkts SET {} FROM (SELECT {}) AS batch({}) WHERE {}".format(
+        ", ".join(
+            f"{_quote_identifier(spec.column_name)} = batch.{alias}"
+            for spec, alias in zip(new_specs, aliases[1:], strict=True)
+        ),
+        _unnest_columns(batch_specs),
+        ", ".join(aliases),
+        f"pkts.frame_number = batch.{aliases[0]}",
     )
     # Every scanned row key is staged alongside the UPDATE so the scan's frame
     # numbers can be compared against pkts' as *sets* once the scan is done —
     # a count alone admits a scan that repeats one frame and skips another.
     # Staging lives in DuckDB rather than a Python set, so a multi-million-row
-    # capture costs bounded memory here (see schema.create_backfill_scan).
+    # capture costs bounded memory here (see schema.create_backfill_scan). The
+    # staged keys establish which rows were covered, not that the capture's
+    # bytes are unchanged, which the #27 fingerprint alone speaks to.
     scan_table = create_backfill_scan(con)
-    stage_sql = f"INSERT INTO {scan_table} (frame_number) VALUES (?)"
-    row_count = 0
-    batch_count = 0
-    batch: list[list[Any]] = []
-    unescape_values = escaping_is_reversible(tshark_version)
-    with runner(argv) as lines:
-        for row in FieldsReader(lines, projection_refs, unescape_values=unescape_values):
-            values = [spec.encode_raw(row.get_raw(spec.abbrev)) for spec in new_specs]
-            values.append(_FRAME_NUMBER_SPEC.encode_raw(row.get_raw(_FRAME_NUMBER_REF.name)))
-            batch.append(values)
-            if len(batch) >= batch_size:
-                _apply_backfill_batch(con, update_sql, stage_sql, batch)
-                row_count += len(batch)
-                batch_count += 1
-                batch = []
-    if batch:
-        _apply_backfill_batch(con, update_sql, stage_sql, batch)
-        row_count += len(batch)
-        batch_count += 1
+    stage_sql = (
+        f"INSERT INTO {scan_table} (frame_number) SELECT {_unnest_columns([_FRAME_NUMBER_SPEC])}"
+    )
+
+    def update_and_stage(columns: list[list[Any]]) -> None:
+        con.execute(update_sql, columns)
+        con.execute(stage_sql, [columns[0]])
+
+    row_count, batch_count = _stream_batches(
+        update_and_stage,
+        runner=runner,
+        argv=argv,
+        projection_refs=projection_refs,
+        specs=batch_specs,
+        tshark_version=tshark_version,
+        batch_size=batch_size,
+    )
     _refuse_scan_drift(con, scan_table)
     new_records = _field_records(new_specs, record.created_at)
     register_fields(con, new_records)
@@ -1119,22 +1196,6 @@ def _backfill(
         fields=tuple(sorted((*stored_fields, *new_records), key=lambda item: item.abbrev)),
         added_fields=new_records,
     )
-
-
-def _apply_backfill_batch(
-    con: DuckDBPyConnection, update_sql: str, stage_sql: str, batch: Sequence[Sequence[Any]]
-) -> None:
-    """Apply one batch's updates and stage its row keys for validation.
-
-    Two ``executemany`` calls over the same batch: the ``UPDATE`` that fills
-    the new columns, matching on ``frame_number``, and the ``INSERT`` that
-    records that row key so :func:`_refuse_scan_drift` can compare the scan's
-    keys against ``pkts``'s as sets afterwards. The staged keys establish
-    which rows were covered — not that the capture's bytes are unchanged,
-    which the #27 fingerprint alone speaks to (module docs).
-    """
-    con.executemany(update_sql, [list(values) for values in batch])
-    con.executemany(stage_sql, [[values[-1]] for values in batch])
 
 
 #: How many offending frame numbers a drift refusal names. Enough to diagnose,

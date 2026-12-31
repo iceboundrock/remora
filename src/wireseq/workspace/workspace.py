@@ -975,8 +975,8 @@ class Workspace:
                 component. Probed with :func:`detect_tshark_version` when
                 omitted, which spawns ``tshark --version``; pass it to skip
                 that.
-            batch_size: Rows per ``executemany``, bounding memory on a
-                capture of any size.
+            batch_size: Rows per write, bounding memory on a capture of any
+                size.
             runner: Builds the tshark run from the argv — the injection
                 seam. Defaults to
                 :class:`~wireseq.reader.process.TsharkProcess`.
